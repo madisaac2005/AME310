@@ -3,7 +3,10 @@ import numpy as np
 import plotly.graph_objects as go
 import streamlit as st
 
-from mission_control import diagram
+from mission_control import (
+    diagnosis, diagram, energy_accounting, flight_transfer, send_design,
+)
+from physics import APPLICATIONS, ISOLATED, STORED, TANK_VOLUME, bench_charge, mission_design, revised_mission
 
 PATHS = ["Isothermal", "Polytropic", "Isentropic"]
 CHANNELS = {
@@ -39,13 +42,18 @@ def ribbon(title, detail):
     st.markdown(f'<div style="border-top:2px solid #45cfff;padding:9px 0;color:#62d8ff;font:600 14px monospace;letter-spacing:1px">{title} &nbsp; / &nbsp; {detail}</div>',unsafe_allow_html=True)
 
 
-def overlay(runs, default, key, axis="Volume"):
+def graph_axes(default, key, axis="Volume"):
     col1,col2=st.columns(2)
     with col1:
         y=st.selectbox("Measurement",list(CHANNELS),index=list(CHANNELS).index(default),key=key+"Y")
     with col2:
         axes=["Volume","Travel","Time"]
         x=st.selectbox("Horizontal axis",axes,index=axes.index(axis),key=key+"X")
+    return x, y
+
+
+def overlay(runs, default, key, axis="Volume", selection=None):
+    x,y=selection or graph_axes(default,key,axis)
     xk,xs,xu=CHANNELS[x]
     yk,ys,yu=CHANNELS[y]
     fig=go.Figure()
@@ -75,22 +83,35 @@ def tune(c,gases,key,free=False):
         c["poly_fraction"]=st.slider("Fraction of γ − 1 (%)",0,100,c["poly_fraction"],5,key=key+"n")
     left,right=st.columns(2)
     with left:
-        number("P₀ (kPa)","pressure",10,800,5)
+        label = "P₀ (kPa abs)" if free and c.get("model") == ISOLATED else "Regulator (kPa abs)"
+        number(label,"pressure",10,800,5)
         number("V₀ (cm³)","volume",5,160,5)
     with right:
         number("Bore (mm)","diameter",8,50,1)
         number("Damping (N·s/m)","damping",0.,200.,5.)
+    if free:
+        a, b = st.columns(2)
+        with a:
+            number("Stroke (mm)","stroke",10,250,5)
+        with b:
+            number("Load (N)","load",0.,200.,1.)
+        if c["model"] == STORED:
+            with a:
+                number("Tank (kPa abs)","supply",100,1200,10)
+            with b:
+                number("Tank volume (cm³)","tank_volume",5,500,5)
     with st.expander("Gas & mechanical inputs"):
         choose("Gas","gas",list(gases))
         number("T₀ (K)","temperature",200,500,5)
         number("Friction (N)","friction",0.,40.,.5)
         if free:
-            number("Load (N)","load",0.,200.,1.)
-            number("Stroke (mm)","stroke",10,250,5)
             number("Mass (kg)","mass",.2,8.,.1)
-            number("Back pressure (kPa)","external",0.,150.,1.)
+            number("Back pressure (kPa abs)","external",0.,150.,1.)
         else:
-            number("Tank (kPa)","supply",100,1200,10)
+            number("Tank (kPa abs)","supply",100,1200,10)
+    if c["process"]=="Polytropic":
+        gamma = gases[c["gas"]]["gamma"]
+        st.caption(f'Polytropic exponent n = {1 + c["poly_fraction"] / 100 * (gamma - 1):.3f}')
 
 
 def pressure_load(baseline,simulate):
@@ -119,7 +140,7 @@ def pressure_load(baseline,simulate):
     with display:
         status=r["status"]
         state={"Completed":"FULL STROKE","Failed to start":"NO START","Stalled":"PARTIAL · STALLED"}.get(status,"PARTIAL · TIME LIMIT")
-        diagram(c,{"kind":"boom"},r,state,charged=True,replay=True,lab=True,warning=status!="Completed")
+        diagram(c,{"kind":"standalone"},r,state,charged=True,replay=True,lab=True,warning=status!="Completed")
         if status=="Failed to start":
             tip="The gas cannot overcome the load and friction. Increase pressure or bore, or reduce the opposing force."
         elif status=="Stalled":
@@ -146,7 +167,57 @@ def pressure_load(baseline,simulate):
 
 
 
-def laboratory(baseline,gases,simulate,plots,mechanics):
+def load_bench(cfg):
+    ss = st.session_state
+    ss.bench = cfg.copy()
+    ss.bench_version = ss.get("bench_version", 0) + 1
+
+
+def import_bench(missions):
+    ss = st.session_state
+    target, cfg = ss.pop("lab_import")
+    load_bench(dict(cfg, model=STORED, application=missions[target]["kind"]))
+
+
+def free_controls(missions, baseline, gases):
+    ss = st.session_state
+    cfg = ss.setdefault("bench", baseline.copy())
+    for field, default in (("model", ISOLATED), ("application", "standalone"),
+                           ("supply", 600), ("tank_volume", TANK_VOLUME)):
+        cfg.setdefault(field, default)
+    suffix = str(ss.get("bench_version", 0))
+    labels = {kind: label for label, kind in APPLICATIONS}
+    cfg["application"] = st.selectbox(
+        "Application", list(labels), format_func=labels.get,
+        index=list(labels).index(cfg["application"]), key="bench_application"+suffix,
+    )
+    target = next((name for name, m in missions.items() if m["kind"] == cfg["application"]), None)
+    cfg["model"] = st.selectbox(
+        "Pneumatic model", [ISOLATED, STORED], index=int(cfg["model"] == STORED),
+        key="bench_model"+suffix, help="Isolated charge starts at the entered chamber pressure. Stored gas calculates the achievable charge from the tank and regulator, then isolates the chamber.",
+    )
+    if "lab_import" in ss:
+        st.caption(f'Flight design available from {ss.lab_import[0]}. Loading replaces the current bench inputs.')
+        st.button("Load flight design", on_click=import_bench, args=(missions,), width="stretch")
+    defaults = mission_design(baseline, missions[target]) if target else dict(
+        baseline, supply=600, tank_volume=TANK_VOLUME,
+    )
+    st.button("Load application defaults", on_click=load_bench,
+              args=(dict(defaults, model=cfg["model"], application=cfg["application"]),),
+              width="stretch")
+    st.caption("Changing application keeps the current inputs. Load defaults to replace them.")
+    tune(cfg, gases, "bench_input"+suffix, True)
+    if st.button("Pin as reference",width="stretch"):
+        ss.reference=cfg.copy()
+    if target:
+        st.button("Compare in Design Review", on_click=send_design,
+                  args=("Design Review", target, cfg.copy()), width="stretch",
+                  help="Makes this trial available for explicit import into candidate A.")
+    flight_transfer(target, cfg)
+    return cfg
+
+
+def laboratory(missions,baseline,gases,simulate,plots,mechanics):
     ss=st.session_state
     ribbon("LABORATORY","THERMODYNAMICS")
     modes=["Guided Experiments","Pressure vs. Load",FREE]
@@ -163,10 +234,7 @@ def laboratory(baseline,gases,simulate,plots,mechanics):
         cfg=dict(baseline,diameter=20,stroke=60,volume=40,damping=35.)
         variant={}
         if free:
-            cfg=ss.setdefault("bench",baseline.copy())
-            tune(cfg,gases,"bench_",True)
-            if st.button("Pin as reference",width="stretch"):
-                ss.reference=cfg.copy()
+            cfg=free_controls(missions, baseline, gases)
             if "reference" in ss:
                 variant["Pinned"]=ss.reference
             channel="Pressure"
@@ -206,31 +274,50 @@ def laboratory(baseline,gases,simulate,plots,mechanics):
                 if st.button("Predict again",width="stretch"):
                     ss[k]+=1
                     st.rerun()
-    run=simulate(cfg)
+    calculated, preparation = bench_charge(cfg)
+    run=simulate(calculated)
     with display:
         ready=free or (locked and ss.get(trial+"run")==cfg)
         if not ready:
             st.markdown("**Test cylinder　 /　 nitrogen in vacuum**")
-            diagram(cfg,{"kind":"antenna"},run,"READY",charged=True,lab=True)
+            diagram(cfg,{"kind":"standalone"},run,"READY",charged=True,lab=True)
             st.info("Set the experimental input and run the trial." if locked else "Make a prediction to unlock the test controls.")
             return
         runs={cfg["process"] if not free and lesson.startswith("01") else "Trial":run}
-        runs.update({name:simulate(c) for name,c in variant.items()})
+        runs.update({name:simulate(bench_charge(c)[0]) for name,c in variant.items()})
         st.markdown("**Live test bench**" if free else "**04　Observation**")
-        diagram(cfg,{"kind":"antenna"},run,run["status"].upper(),charged=True,replay=True,lab=True)
-        st.caption(f'{cfg["gas"]}　·　n = {run["n"]:.3f}　·　{cfg["pressure"]} kPa　·　{cfg["temperature"]} K　·　{cfg["volume"]} cm³　·　{cfg["stroke"]} mm stroke')
-        st.dataframe([{"Run":name,"n":round(r["n"],3),"Final P (kPa)":round(r["P"][-1]/1000,2),
+        selection = graph_axes(channel, lesson, "Travel" if lesson.startswith("03") else "Volume")
+        x, y = selection
+        xkey, xscale, xu = CHANNELS[x]
+        ykey, yscale, yu = CHANNELS[y]
+        chart = (xkey, xscale, f"{x} ({xu})", ykey, yscale, f"{y} ({yu})")
+        kind = cfg.get("application", "standalone")
+        status = run["status"]
+        mode = "FULL STROKE" if status == "Completed" else status.upper()
+        diagram(dict(calculated, setpoint=cfg["pressure"]),{"kind":kind},run,mode,
+                charged=True,replay=True,lab=True,warning=status!="Completed",
+                preparation=preparation, chart=chart)
+        if preparation:
+            st.caption(f'Stored-gas preparation · Setpoint {cfg["pressure"]} kPa abs · Chamber starts at {calculated["pressure"]:.2f} kPa abs · Tank after fill {preparation["remaining"]:.2f} kPa abs.')
+            if preparation["headroom"] < -1e-9:
+                st.warning("The tank cannot reach the setpoint. The run uses the lower tank–chamber equilibrium pressure.")
+        else:
+            st.caption("Isolated charge · The specified initial pressure is applied directly to the chamber.")
+        st.write(f'**{status}　·　{run["progress"]:.1f}% travel**')
+        st.caption(f'{cfg["gas"]}　·　n = {run["n"]:.3f}　·　{cfg["temperature"]} K　·　{cfg["volume"]} cm³　·　{cfg["stroke"]} mm stroke')
+        st.dataframe([{"Run":name,"Model":variant.get(name,cfg).get("model", ISOLATED),"n":round(r["n"],3),"Final P (kPa)":round(r["P"][-1]/1000,2),
                        "Final T (K)":round(r["T"][-1],2),"Final V (cm³)":round(r["V"][-1]*1e6,2),
                        "Start (N)":round(r["Fgas"][0],2),"Work (J)":round(r["Wb"][-1],3),
                        "Q (J)":round(r["Q"][-1],3)} for name,r in runs.items()],hide_index=True)
         if not free:
             st.markdown("**05　Explanation**")
             (st.success if locked==correct else st.info)(("Prediction confirmed. " if locked==correct else f"Your prediction was {locked}. The result was {correct}. ")+why)
-        overlay(runs,channel,lesson,"Travel" if lesson.startswith("03") else "Volume")
+        overlay(runs,channel,lesson,selection=selection)
     with st.expander("First law, energy balance & numerical verification"):
-        st.latex(r"Q=\Delta U+W_b,\quad W_b=\int P\,dV,\quad W_{load}=F_L x")
-        fine=simulate(cfg,refinement=2)
-        st.write(f'Heat {run["Q"][-1]:.4f} J　·　ΔU {run["dU"][-1]:.4f} J　·　Boundary work {run["Wb"][-1]:.4f} J　·　Load work {run["Wload"][-1]:.4f} J')
+        energy_accounting(run)
+        if preparation:
+            st.caption("During charging, the tank plus latched chamber form a closed system. At the common modeled temperature their total internal energy is unchanged. The preparation calculation conserves gas mass and does not resolve a fill transient.")
+        fine=simulate(calculated,refinement=2)
         st.write(f'Mechanical residual {run["residual"][-1]:.3g} J. Halving the time step changes peak speed by {abs(fine["peak_velocity"]-run["peak_velocity"]):.4g} m/s.')
         st.plotly_chart(plots(run),width="stretch")
         st.plotly_chart(mechanics(run),width="stretch")
@@ -239,34 +326,15 @@ def laboratory(baseline,gases,simulate,plots,mechanics):
 def assessment(c,m,simulate,evaluate):
     r=simulate(c)
     checks=evaluate(c,r,m)
-    reserve=c["supply"]-c["pressure"]*(1+c["volume"]/100)
-    checks.append(("Tank headroom",reserve>=0,f"{reserve:.1f} kPa","≥ 0 kPa",f"{reserve:+.1f} kPa"))
     return r,checks,r["status"]=="Completed" and all(row[1] for row in checks)
 
-
-def advice(c,m,r,checks):
-    failed=[name for name,ok,*_ in checks if not ok]
-    tips=[]
-    if "Tank headroom" in failed:
-        tips.append("Raise tank pressure or reduce the charge before testing.")
-    if c["pressure"]>m["pmax"] or c["volume"]>m["vmax"]:
-        tips.append("Reduce the setpoint or chamber size to clear packaging and pressure limits.")
-    if r["initial_margin"]<=0:
-        tips.append("Increase bore or pressure to overcome static resistance.")
-    elif r["status"]!="Completed":
-        tips.append("Increase chamber volume to retain late-stroke thrust. Check the time limit if damping is high.")
-    if r["peak_velocity"]>m["peakmax"] or (r["status"]=="Completed" and r["v"][-1]>m["speedmax"]):
-        tips.append("Add damping or lower pressure to protect the latch.")
-    if r["t"][-1]>m["timemax"]:
-        tips.append("Reduce damping or raise thrust to finish sooner.")
-    return " ".join(tips) or "All limits met. Test a smaller charge and check speed and arrival margins."
 
 
 def search(c,m,simulate,evaluate,goal):
     # Small deterministic grid. Hold all hardware except the damper fixed.
     results=[]
     for p in sorted({max(10,min(m["pmax"],c["pressure"]+offset)) for offset in (-60,-30,-15,0,15,30)}):
-        if c["supply"]<p*(1+c["volume"]/100):
+        if c["supply"]<p*(1+c["volume"]/TANK_VOLUME):
             continue
         for damping in sorted({c["damping"],20.,40.,60.,80.,100.,130.,160.}):
             option=dict(c,pressure=p,damping=damping)
@@ -277,32 +345,42 @@ def search(c,m,simulate,evaluate,goal):
         return min(results,key=lambda pair:pair[:2] if goal=="Least gas" else (pair[1],pair[0]))[2]
 
 
+def import_candidate(target, cfg, baseline, missions):
+    ss = st.session_state
+    ref = mission_design(baseline, missions[target])
+    pair = ss.setdefault("pair"+target, [dict(ref,damping=15.),ref.copy()])
+    pair[0] = revised_mission(ref, cfg)
+    ss.review_target = target
+    ss.review_candidate = "A"
+    ss.study_version = ss.get("study_version", 0) + 1
+    ss.pop("review_import", None)
+
+
 def review(missions,baseline,gases,simulate,evaluate):
     ss=st.session_state
     ribbon("DESIGN REVIEW","ACTUATOR TRADE STUDY")
     left,right=st.columns([1,3.05],gap="medium")
     with left:
         flight=ss.get("flight_design")
-        if flight:
-            if st.button("Import flight design into A",width="stretch"):
-                target,c=flight
-                ss["review_target"]=target
-                ss.pending_import=c.copy()
-                ss.study_version=ss.get("study_version",0)+1
-            st.caption("Available · "+flight[0])
+        incoming=ss.get("review_import") or flight
+        if incoming:
+            target, cfg = incoming
+            label = "Import shared design into A" if "review_import" in ss else "Import flight design into A"
+            st.button(label, on_click=import_candidate, args=(target, cfg, baseline, missions), width="stretch")
+            st.caption("Available · "+target+" · Import replaces candidate A using this assignment’s fixed hardware.")
         else:
             st.caption("Begin a Mission Control design to make it available here.")
         target=st.selectbox("Requirements",list(missions),key="review_target")
         m=missions[target]
-        ref={**baseline,**m["reference"],**{k:m[k] for k in ("mass","stroke","load")},"supply":600}
+        ref = mission_design(baseline, m)
         pair=ss.setdefault("pair"+target,[dict(ref,damping=15.),ref.copy()])
         ss.setdefault("study_version",0)
-        if "pending_import" in ss:
-            pair[0]=ss.pop("pending_import")
-        name=st.segmented_control("Edit candidate",["A","B"],default="A",required=True)
+        ss.setdefault("review_candidate", "A")
+        name=st.segmented_control("Edit candidate",["A","B"],key="review_candidate",required=True)
         i=int(name=="B")
         c=pair[i]
         tune(c,gases,f"study_{target}_{name}_{ss.study_version}")
+        flight_transfer(target, c)
         a,b=st.columns(2)
         if a.button("Copy to "+("A" if i else "B"),width="stretch"):
             pair[1-i]=c.copy()
@@ -344,7 +422,7 @@ def review(missions,baseline,gases,simulate,evaluate):
         for a,b in zip(values[0][1],values[1][1]):
             if a[0] in ("Minimum moving mass","Minimum load resistance"):
                 continue
-            limit=("≥ " if a[0].startswith("Minimum") else "" if a[0]=="Tank headroom" else "≤ ")+a[3]
+            limit=a[3]
             table.append({"Requirement":a[0].replace("Maximum ","").replace("Minimum ","").capitalize(),"Limit":limit,
                           **{letter:("✓ " if row[1] else "✕ ")+row[2] for letter,row in zip("AB",(a,b))}})
         st.dataframe(table,hide_index=True,width="stretch")
@@ -355,7 +433,7 @@ def review(missions,baseline,gases,simulate,evaluate):
         else:
             for letter,c,(r,rows,ok) in zip("AB",pair,values):
                 if not ok:
-                    st.warning(letter+"　·　"+advice(c,m,r,rows))
+                    st.warning(letter+"　·　"+" ".join(diagnosis(c,m,r,rows)))
         st.caption("Fixed load and moving mass. A supply hold means the plotted isolated charge is hypothetical.")
         overlay(runs,"Velocity","review","Time")
         with st.expander("Energy, inputs & margins"):

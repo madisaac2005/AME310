@@ -1,5 +1,34 @@
 # Development status · 17 December 2026
 
+## Final implementation based on the supplied branch archive
+
+Source archive revision `c2437da548296957f4c597c3ab38c08e347c8ffb`. Changes were made to the extracted project for manual upload to `mission-control-redesign`.
+
+- Preflight schematic controls issue validated Streamlit component triggers. V1 can open, close before charge, or isolate after charge. V2 charges only with supply open and hard checks clear. The regulator opens a native setpoint control until charge. PT and TT display readings. The latch requires a trapped charge and the preflight prediction. The state check rejects stale schematic commands.
+- A shared player supplies synchronized rod, spacecraft, gas and force telemetry, boundary work, and a plot cursor. The laboratory shows a larger standalone piston, paired force arrows, and selected graph axes. The outcomes distinguish successful travel, partial travel, and no start.
+- Free Exploration supports all four applications, editable defaults, isolated or stored-gas preparation, and model-aware reference comparisons. The stored-gas bench can explore charges below the requested setpoint when supply is limited.
+- Explicit transfers connect Mission Control, Laboratory, and Design Review. Applying a revised design returns the active assignment to Design with its fixed hardware and original requirements.
+- Qualification now includes tank headroom alongside travel, pressure, volume, time, and velocity margins. The debrief explains mechanical completion, failed limits, and calculated causes. The gas and mechanical energy balances use the same trajectory as playback.
+- The existing RK4 model is shared across workstations. Its maximum step also accounts for gas stiffness in small chambers. The idealized charge calculation remains separate from the isolated expansion.
+
+### Verification of the delivered archive
+
+| Check | Result |
+| --- | --- |
+| Python compilation and JavaScript syntax | Passed for the Python sources, iframe player, and Streamlit component adapter. |
+| Independent model suite | 7 tests passed, including all three qualifying reference designs, overspeed, timeout, stall, no start, all four sandbox applications with both preparation models, tank mass conservation, transfers, and energy identities. |
+| Numerical bounds and residuals | A 64-case corner sweep produced finite, forward-only trajectories. The reference missions’ final mechanical balance errors were below 0.00024% of boundary work. |
+| Command callback and trajectory samples | Stale commands, preflight interlocks, revision application, and reset passed with a stand-in Session State. Node checks passed for shared interpolation, endpoint clamping, and a one-frame run. |
+| Streamlit startup and both AppTest suites | Attempted. The execution environment had no Streamlit installation and returned HTTP 403 at the Python package index. |
+| Chromium player and layout suite | Included but blocked in this workspace. The local Chromium launcher had no browser binary; the browser download was denied. Live desktop and mobile layouts and the real Streamlit trigger round trip remain unverified. |
+| Community Cloud | Uses the existing requirements and app entry point. Deployment and live Cloud compatibility are unverified for this archive. |
+
+Remaining model limitations include instantaneous ideal charging, forward-only equivalent-linkage dynamics, no structural latch impact, and session-local storage. The laboratory permits a calculated restricted charge when the source cannot reach the setpoint. Flight qualification still requires enough reservoir pressure to reach the setpoint.
+
+---
+
+## Earlier branch history
+
 Source verified on mission-control-redesign at 2178380. Original app passed Streamlit AppTest. Files staged locally from the GitHub branch ZIP for branch-only upload.
 
 ## Interface
@@ -55,3 +84,7 @@ Outstanding at initial commit: Cloud desktop walkthrough and layout inspection. 
 Reviewed Home and the force experiment at 1366 × 768, expanded playback at 1440 × 900 and Mission Control at 1920 × 1080. Verified lab reset at 150 kPa, 1× real-time playback, Free Exploration, Home navigation, solar preflight, deployment, scrubbing and quick retry. The full 90° solar stroke at 1.729 m/s properly failed both speed constraints.
 
 Follow-up fixes keep solar-cell and metal textures inside the spacecraft SVG, use a side telemetry rail in expanded mode, remove a disconnected line in the isolated lab view and tighten Home spacing. Both test suites and node --check passed again. Full phone gameplay and cross-session storage remain outside these checks.
+
+### Integration verification
+
+Python compilation, all seven physics tests, the mission and workstation AppTest suites, and JavaScript syntax checks for both player and component passed. Fixed candidate selection after explicit import so applying the revised design uses the imported A settings. The optional Chromium test requires Playwright, unavailable locally. Live interface testing is pending.

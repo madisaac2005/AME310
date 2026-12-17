@@ -21,7 +21,9 @@ def run():
         assert app.button[0].disabled
         app.radio[0].set_value("Isothermal").run()
         press("Arm deployment")
+        assert app.session_state["operation"] == 3
         press("Release latch")
+        assert app.session_state["operation"] == 4
         source = app.get("iframe")[0].proto.srcdoc
         data = json.loads(source.split("const d=")[1].split(", el=")[0])
         assert data["charged"] and not data["open"]
@@ -41,6 +43,11 @@ def run():
         press("Refine design")
         assert app.slider[3].value==damping
         if i==0:
+            press("Review preflight →")
+            press("Open isolation valve")
+            press("Close isolation valve")
+            assert app.session_state["operation"] == 0
+            press("Return to design")
             app.slider[0].set_value(550).run()
             press("Review preflight →")
             assert app.button[0].disabled and len(app.error)>=2

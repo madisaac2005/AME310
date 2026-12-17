@@ -1,11 +1,16 @@
 """Mission workstation. All engineering results come from app.simulate."""
 import json
-from pathlib import Path
+from functools import partial
 
 import numpy as np
 import streamlit as st
 
-PLAYER_VERSION = 3
+from station_view import TEMPLATE, STATION_CSS, STATION_HTML, STATION_COMPONENT_JS, station_payload
+
+from physics import (
+    charge_plan, flight_commands, mission_design,
+    preflight_faults, revised_mission,
+)
 PHASES = ("Briefing", "Design", "Preflight", "Deployment", "Debrief")
 
 
@@ -13,6 +18,9 @@ def advance(step, operation=0):
     ss = st.session_state
     ss.phase, ss.operation = step, operation
     ss.revision += 1
+    ss.pop("circuit_selection", None)
+    if step <= 1 or (step == 2 and operation < 3):
+        ss.pop("prediction", None)
 
 
 def begin():
@@ -36,23 +44,127 @@ def controls(c, gases):
     def adjust(label, field, low, high, step=1):
         c[field] = st.slider(label,low,high,c[field],step,key=prefix+field)
 
-    adjust("Regulator · kPa absolute", "pressure", 30, 550, 5)
-    adjust("Bore · mm", "diameter", 10, 40)
-    adjust("Initial chamber · cm³", "volume", 10, 120, 5)
-    adjust("Damping · N·s/m", "damping", 0., 180., 5.)
+    adjust("Regulator · kPa absolute", "pressure", 10, 800, 5)
+    adjust("Bore · mm", "diameter", 8, 50)
+    adjust("Initial chamber · cm³", "volume", 5, 160, 5)
+    adjust("Damping · N·s/m", "damping", 0., 200., 5.)
     with st.expander("Gas, supply & friction"):
         choose("Gas","gas",list(gases))
         choose("Expansion","process",["Isentropic","Polytropic","Isothermal"])
         if c["process"]=="Polytropic":
-            adjust("Fraction of γ − 1 · %","poly_fraction",0,100,5)
-        adjust("Tank · kPa absolute","supply",100,1100,10)
-        adjust("Temperature · K","temperature",270,340,5)
-        adjust("Friction · N","friction",0.,15.,.5)
+            adjust(f'Fraction of γ − 1 · % (n = {1 + c["poly_fraction"] / 100 * (gases[c["gas"]]["gamma"] - 1):.3f})',"poly_fraction",0,100,5)
+        adjust("Tank · kPa absolute","supply",100,1200,10)
+        adjust("Temperature · K","temperature",200,500,5)
+        adjust("Friction · N","friction",0.,40.,.5)
+
+
+def go_to(station):
+    st.session_state.station = station
+    st.session_state.station_nav = station
+
+
+def send_design(station, target, cfg):
+    key = "lab_import" if station == "Laboratory" else "review_import"
+    st.session_state[key] = (target, cfg.copy())
+    if station == "Laboratory":
+        st.session_state.last_lab = "Free Exploration"
+    go_to(station)
+
+
+def apply_flight(target, cfg):
+    ss = st.session_state
+    if ss.get("target") == target and ss.get("phase", 0) > 0:
+        ss.design = revised_mission(ss.design, cfg)
+        ss.flight_design = (target, ss.design.copy())
+        ss.flight_notice = "Revised design applied. Run preflight again before release."
+        advance(1)
+        go_to("Mission Control")
+
+
+def flight_transfer(target, cfg):
+    ss = st.session_state
+    flight = ss.get("flight_design")
+    if flight:
+        st.button("Return to Mission Control", on_click=go_to,
+                  args=("Mission Control",), width="stretch")
+        if flight[0] == target and ss.get("phase", 0) > 0:
+            st.caption("Applying replaces the mission gas, process, setpoint, chamber size, bore, damping, friction, and temperature. Stored-gas trials also transfer tank pressure. The assignment keeps its own tank size, back pressure, load, stroke and moving mass.")
+            st.button("Apply revised design", on_click=apply_flight,
+                      args=(target, cfg.copy()), width="stretch")
+
+
+def operate(component, mission, revision, target):
+    ss = st.session_state
+    if ss.station != "Mission Control" or revision != ss.revision or target != ss.target:
+        return
+    if component == "regulator" and ss.phase == 2 and ss.operation < 2:
+        ss.circuit_selection = component
+        return
+    faults = preflight_faults(ss.design, mission)
+    moves = flight_commands(ss.phase, ss.operation, bool(faults), ss.get("prediction"))
+    if component in moves:
+        advance(*moves[component])
+        ss.circuit_selection = component
+
+
+def command_button(label, component, mission, enabled, primary=True):
+    ss = st.session_state
+    st.button(label, on_click=operate, args=(component, mission, ss.revision, ss.target),
+              disabled=not enabled, type="primary" if primary else "secondary", width="stretch")
+
+
+def update_setpoint(key):
+    ss = st.session_state
+    if ss.phase == 2 and ss.operation < 2:
+        ss.design["pressure"] = ss[key]
+
+
+def circuit_event(mission):
+    ss = st.session_state
+    result = ss.get("flight_circuit")
+    event = getattr(result, "command", None)
+    if isinstance(event, dict) and isinstance(event.get("component"), str):
+        operate(event["component"], mission, event.get("revision"), event.get("target"))
+
+
+def energy_accounting(result):
+    st.latex(r"Q- W_b = \Delta U,\qquad W_b = \int_{V_0}^{V} P\,dV")
+    st.caption("The system is the trapped chamber gas during expansion. Heat into the gas and work out of the gas are positive. The mechanical balance includes work against back pressure, energy dissipated by friction and damping, and kinetic energy immediately before the end stop.")
+    quantities = {
+        "Boundary work": "Wb", "Internal energy change": "dU", "Heat into gas": "Q",
+        "Useful load work": "Wload", "Back-pressure work": "Wext",
+        "Friction loss": "Wfriction", "Damping loss": "Wd",
+        "Kinetic energy": "KE", "Mechanical balance residual": "residual",
+    }
+    st.table([{"Quantity": label, "Energy (J)": f'{result[key][-1]:.5g}'}
+              for label, key in quantities.items()])
+
+
+def diagnosis(c, m, r, checks):
+    tips = []
+    area = r["area"]
+    threshold = c["external"] + (c["load"] + c["friction"]) / (1000 * area)
+    if r["status"] == "Failed to start":
+        tips.append(f'Breakaway failed at {r["P"][0]/1000:.1f} kPa. This bore needs more than {threshold:.1f} kPa to overcome load and friction. Raise the setpoint within the rating or increase the bore.')
+    elif r["status"] == "Stalled":
+        tips.append(f'The rod stopped at {r["x"][-1]*1000:.1f} mm of {m["stroke"]} mm. Chamber pressure fell to {r["P"][-1]/1000:.1f} kPa, with {r["Fgas"][-1]:.2f} N thrust against {r["Fres"][-1]:.2f} N resistance. More initial volume slows the pressure drop, within the packaging limit.')
+    elif r["status"] != "Completed":
+        tips.append(f'The solver reached {r["t"][-1]:.2f} s at {r["x"][-1]*1000:.1f} mm of {m["stroke"]} mm. Final velocity was {r["v"][-1]:.3f} m/s with {r["Fgas"][-1]:.2f} N thrust and {r["Fres"][-1]:.2f} N resistance. Check late-stroke pressure and damping.')
+    failed = {name for name, passed, *_ in checks if not passed}
+    if "Maximum peak velocity" in failed or (
+        "Maximum terminal velocity" in failed and r["status"] == "Completed"
+    ):
+        tips.append("Add damping or lower the setpoint to reduce the speed listed in the failed velocity rows. Recheck travel and timing after the change.")
+    if "Maximum deployment time" in failed and r["t"][-1] > m["timemax"]:
+        tips.append(f'The run exceeded the {m["timemax"]:g} s deadline. Reduce damping or retain more pressure over the stroke while checking the speed limits.')
+    tips.extend(preflight_faults(c, m))
+    return tips
 
 
 def report(c,m,r,checks,plots):
     ss=st.session_state
-    passed = r["status"]=="Completed" and all(row[1] for row in checks)
+    completed = r["status"] == "Completed"
+    passed = completed and all(row[1] for row in checks)
     score = round(70+30*(1-c["pressure"]*c["volume"]/(m["pmax"]*m["vmax"]))) if passed else 0
     result = dict(Attempt=len(ss.history)+1, Outcome="Qualified" if passed else r["status"] if r["status"]!="Completed" else "Limit exceeded",
                   Score=score, Gas=c["gas"], Process=c["process"], kPa=c["pressure"],
@@ -65,24 +177,21 @@ def report(c,m,r,checks,plots):
         ss.history.append(result)
         ss.logged=ss.revision
     (st.success if passed else st.error)(f'{result["Outcome"]}  ·  {score}/100  ·  {r["progress"]:.1f}% travel')
+    st.write(f'**Mechanical travel**　{r["x"][-1]*1000:.2f} / {m["stroke"]} mm　·　{r["status"]}')
     if not passed:
-        if r["status"]!="Completed":
-            st.write("Increase initial thrust or reduce friction." if r["initial_margin"]<=0 else
-                     "Check late-stroke pressure. A larger initial volume slows the pressure drop. Excessive damping can also delay arrival.")
-        if any(not row[1] and "velocity" in row[0] and row[2]!="Unavailable" for row in checks):
-            st.write("Increase damping or lower the setpoint to reduce speed. Check that the rod still reaches the latch.")
-        if r["t"][-1]>m["timemax"]:
-            st.write("Reduce damping or raise thrust to shorten the stroke time.")
+        for tip in diagnosis(c, m, r, checks):
+            st.write(tip)
     else:
         st.write("Try a smaller charge. Qualification earns 70 points and the unused fraction of the P₀V₀ budget earns up to 30 more.")
-    st.dataframe([dict(Check=name,Status="PASS" if ok else "FAIL",Actual=value,Limit=limit,Margin=margin)
+    st.dataframe([dict(Requirement=name, Required=limit, Actual=value,
+                       Status="PASS" if ok else "FAIL", Margin=margin)
                   for name,ok,value,limit,margin in checks], hide_index=True)
-    st.markdown("#### Energy accounting")
-    st.write(f'Gas work **{r["Wb"][-1]:.3f} J** · Load work **{r["Wload"][-1]:.3f} J** · Heat in **{r["Q"][-1]:.3f} J** · ΔU **{r["dU"][-1]:.3f} J**')
+    with st.expander("Energy accounting"):
+        energy_accounting(r)
     st.caption(f'P {c["pressure"]} → {r["P"][-1]/1000:.1f} kPa  ·  T {c["temperature"]} → {r["T"][-1]:.1f} K  ·  Final gas thrust {r["Fgas"][-1]:.2f} N against {r["Fres"][-1]:.2f} N resistance.')
     if r["x"][-1]>0:
         iso=r["P"][0]*r["V"][0]*np.log(r["V"][-1]/r["V"][0])
-        st.info(f'Your prediction was {ss.prediction}. At the same starting state and achieved volume, isothermal expansion gives the most work ({iso:.3f} J). Heat entering the gas maintains temperature and pressure stays higher than on a cooling path. A polytrope with n = 1 ties it.')
+        st.info(f'Your prediction was {ss.get("prediction", "Not recorded")}. At the same starting state and achieved volume, isothermal expansion gives the most work ({iso:.3f} J). Heat entering the gas maintains temperature and pressure stays higher than on a cooling path. A polytrope with n = 1 ties it.')
     else:
         st.info("No motion means no boundary work. Over a nonzero expansion, isothermal gas retains more pressure at the same volume than isentropic gas.")
     with st.expander("Pressure–volume path and telemetry"):
@@ -113,7 +222,7 @@ def console(missions, baseline, gases, simulate, evaluate, plots):
         if ss.target in ss.bests:
             st.caption(f"Prior qualification　·　Best {ss.bests[ss.target]}/100")
         if phase==0:
-            ss.initial={**baseline,**m["reference"],**{k:m[k] for k in ("load","stroke","mass")},"supply":600}
+            ss.initial=mission_design(baseline,m)
             # Start with an underdamped or undersized system for diagnosis.
             ss.initial["damping"]=15.
             st.caption(m["level"].upper()+"   /   ORBITAL VACUUM")
@@ -123,20 +232,21 @@ def console(missions, baseline, gases, simulate, evaluate, plots):
             st.caption("The starting design has low damping. Protect the latch from a hard arrival while using as little charge as possible.")
         c=ss.initial if not phase else ss.design
         if phase==1:
+            if notice := ss.pop("flight_notice", None):
+                st.success(notice)
             controls(c,gases)
             action("Review preflight →",2)
         if phase:
             ss.flight_design=(ss.target,c.copy())
         r=simulate(c)
         checks=evaluate(c,r,m)
-        reserve=c["supply"]-c["pressure"]*(1+c["volume"]/100)
-        faults=[]
-        if reserve<0:
-            faults.append("Insufficient supply. Raise tank pressure or reduce chamber volume or setpoint.")
-        if c["pressure"]>m["pmax"]:
-            faults.append("Regulator exceeds the chamber pressure rating.")
-        if c["volume"]>m["vmax"]:
-            faults.append("Initial volume exceeds the packaging limit.")
+        reserve = charge_plan(c)["headroom"]
+        faults = preflight_faults(c, m)
+        if phase == 2 and op < 2 and ss.get("circuit_selection") == "regulator":
+            st.markdown("**Pressure regulator**")
+            key = f"preflight_p_{ss.revision}"
+            st.slider("Preflight setpoint · kPa absolute", 10, 800, c["pressure"], 5,
+                      key=key, on_change=update_setpoint, args=(key,))
         if phase==2:
             st.caption("CHARGE SEQUENCE   /   "+str(op)+" OF 3")
             for fault in faults:
@@ -145,25 +255,28 @@ def console(missions, baseline, gases, simulate, evaluate, plots):
                 st.warning("No breakaway thrust. You may run a failed-start trial.")
             if op==0:
                 st.write("Check the supply margin, then open V1 to feed the regulator.")
-                action("Open isolation valve",2,1,bool(faults))
+                command_button("Open isolation valve","isolation",m,not faults)
             elif op==1:
                 st.write("Pulse V2 to charge the latched cylinder. It closes automatically.")
-                action("Charge chamber",2,2)
+                command_button("Charge chamber","fill",m,not faults)
+                command_button("Close isolation valve","isolation",m,True,primary=False)
             elif op==2:
                 st.write("Close V1 to isolate the tank before releasing the load.")
-                action("Isolate reservoir",2,3)
+                command_button("Isolate reservoir","isolation",m,True)
             else:
                 st.success("Charge trapped · both valves closed")
                 prediction=st.radio("Which path gives more work for the same initial state and larger final volume?",["Isothermal","Isentropic"],index=None,key=f"prediction_{ss.revision}")
                 if prediction:
                     ss.prediction=prediction
-                action("Arm deployment",3,3,prediction is None)
+                if prediction and not faults:
+                    st.caption("Release from the schematic latch or arm here first.")
+                action("Arm deployment",3,3,prediction is None or bool(faults))
         if phase==3:
             if op==3:
                 st.write("Latch armed. Release to run the isolated expansion.")
-                action("Release latch",3,4)
+                command_button("Release latch","latch",m,not faults)
             else:
-                st.write("Inspect the trajectory or replay at real speed. Sim shows elapsed physical time.")
+                st.write("The latch is released. Playback shows the calculated trajectory. Sim shows elapsed physical time.")
                 if len(r["t"])==1:
                     st.error("Failed to start · no motion to replay")
                 action("Review debrief →",4,4)
@@ -171,10 +284,14 @@ def console(missions, baseline, gases, simulate, evaluate, plots):
                     action("Adjust and retry",1,primary=False)
         if phase==4:
             action("Refine design",1)
-            st.caption("This configuration is available in Design Review.")
             st.caption(f'Attempt {len(ss.history)+(ss.get("logged")!=ss.revision)}  /  Same mission')
         if phase in (2,3) and op<4:
             action("Return to design",1,primary=False)
+        if phase in (1, 4) or (phase == 3 and op == 4):
+            st.button("Investigate in Laboratory", on_click=send_design,
+                      args=("Laboratory", ss.target, c.copy()), width="stretch")
+            st.button("Compare in Design Review", on_click=send_design,
+                      args=("Design Review", ss.target, c.copy()), width="stretch")
         if phase:
             action("Reset to briefing",0,primary=False)
     with right:
@@ -184,11 +301,21 @@ def console(missions, baseline, gases, simulate, evaluate, plots):
                "ISOLATED" if not op else "SUPPLY OPEN" if op==1 else "CHARGED" if op==2 else
                "SEALED" if phase==2 else "ARMED" if op==3 else "REVIEW REQUIRED" if problem else "QUALIFIED")
         st.markdown(f'**{m["stroke"]} mm stroke**　 /　 {m["load"]} N load　 /　 {m["mass"]} kg moving mass')
-        diagram(c,m,r,label,op in (1,2),op>=2,replay,problem)
+        interactive = phase == 2 or (phase == 3 and op == 3)
+        command_data = None
+        if interactive:
+            moves = flight_commands(phase, op, bool(faults), ss.get("prediction"))
+            command_data = dict(
+                commands=list(moves), selected=ss.get("circuit_selection"),
+                regulator=phase == 2 and op < 2, revision=ss.revision, target=ss.target,
+            )
+        diagram(c,m,r,label,op in (1,2),op>=2,replay,problem,
+                command_data=command_data, on_command=partial(circuit_event, m),
+                fill_pulse=phase==2 and op==2, latch_visible=phase in (2,3))
         if replay and problem:
             failed=[f"{name.replace('Maximum ','').replace('Minimum ','')} {actual} (limit {limit})"
                     for name,ok,actual,limit,_ in checks if not ok and actual!="Unavailable"]
-            st.warning("Not qualified　·　"+"　/　".join(failed))
+            st.warning("Qualification failed　·　"+("　/　".join(failed) or r["status"]))
         if phase in (1,2):
             st.write(f'**Breakaway margin {r["initial_margin"]:+.2f} N**　 ·　 Charge {r["gas_mass"]*1e6:.1f} mg　 ·　 Supply margin {reserve:+.1f} kPa')
             if phase==1 and faults:
@@ -196,25 +323,27 @@ def console(missions, baseline, gases, simulate, evaluate, plots):
         if phase==4:
             report(c,m,r,checks,plots)
         else:
-
             st.markdown(f'**Limits**　 {m["pmax"]} kPa   /   {m["vmax"]} cm³　 ·　 Peak {m["peakmax"]} m/s　 /　 Arrival {m["speedmax"]} m/s　 /　 {m["timemax"]} s')
     with st.expander("Model assumptions & equations"):
         st.latex(r"m_g=\frac{P_0 V_0}{RT_0},\quad V=V_0+Ax,\quad P=P_0(V_0/V)^n,\quad Q=\Delta U+\int P\,dV")
         st.write("The evacuated chamber and rigid 100 cm³ tank equilibrate thermally at the selected temperature during ideal charging. Tank pressure drops by P₀V₀/Vtank. The combined gas has zero change in internal energy with the latch fixed. No line volume, regulator loss or fill time is resolved. Supply margin is remaining tank pressure above the setpoint.")
         st.write("After isolation, the solver integrates forward motion in vacuum with constant load, dry friction and viscous damping. Antenna and array angles scale linearly to 75° and 90° at full travel. The boom moves one-to-one. Equivalent loads represent the mechanism at the rod. Reset starts a new independent trial.")
 
-def diagram(c, m, r, mode, opened=False, charged=False, replay=False, warning=False, lab=False):
-    # Preserve the first, peak-speed and terminal samples, even for a failed start.
-    idx = np.unique(np.r_[np.linspace(0,len(r["t"])-1, min(360,len(r["t"])),dtype=int),
-                          np.argmax(r["v"])]) if replay else [0]
-    frames = np.column_stack([r[k][idx]*scale for k,scale in zip(
-        ("t","x","P","T","v","Fgas","Wb","V"), (1,1000,.001,1,1,1,1,1e6))])
-    data = dict(c, kind=m["kind"], frames=frames.tolist(), mode=mode,
-                open=opened, charged=charged, warning=warning, auto=replay, lab=lab, status=r["status"], replay=replay,
-                peak=m.get("peakmax"),arrival=m.get("speedmax"),deadline=m.get("timemax"),
-                resistance=r["Fres"][idx].tolist(),
-                tank=round(c.get("supply",600)-(c["pressure"]*c["volume"]/100 if charged else 0),1))
-    template = Path(__file__).with_name("station.html").read_text(encoding="utf8")
-    st.iframe(template.replace("__DATA__", json.dumps(data,allow_nan=False)), height=(470 if replay else 320) if lab else (538 if replay else 440),
-              alt="Interactive pneumatic circuit and deployment telemetry")
+def diagram(c, m, r, mode, opened=False, charged=False, replay=False, warning=False, lab=False,
+            *, command_data=None, on_command=None, fill_pulse=False, latch_visible=False,
+            preparation=None, chart=None):
+    data = station_payload(c, m, r, mode, opened, charged, replay, warning, lab,
+                           command_data=command_data, fill_pulse=fill_pulse,
+                           latch_visible=latch_visible, preparation=preparation, chart=chart)
+    if command_data is not None:
+        circuit(data=data, key="flight_circuit", height=460, on_command_change=on_command)
+    else:
+        st.iframe(TEMPLATE.replace("__DATA__", json.dumps(data,allow_nan=False)),
+                  height=555 if replay and data["standalone"] else 540 if replay else 440,
+                  alt="Interactive pneumatic circuit and deployment telemetry")
 
+
+circuit = st.components.v2.component(
+    "ame310_flight_circuit", css=STATION_CSS, html=STATION_HTML,
+    js=STATION_COMPONENT_JS,
+)

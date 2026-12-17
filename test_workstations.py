@@ -4,6 +4,8 @@ import json
 import math
 from streamlit.testing.v1 import AppTest
 
+from physics import APPLICATIONS, ISOLATED, STORED
+
 
 def run():
     app=AppTest.from_file(str(Path(__file__).resolve().with_name("app.py")),default_timeout=60).run()
@@ -61,7 +63,7 @@ def run():
     app.segmented_control[1].set_value("Free Exploration").run()
     click("Pin as reference")
     for path,n in [("Isothermal",1.),("Polytropic",1.2),("Isentropic",1.4)]:
-        app.selectbox[0].set_value(path).run()
+        next(widget for widget in app.selectbox if widget.label=="Expansion").set_value(path).run()
         assert not app.exception
         d=samples()
         for t,x,p,T,v,F,W,V in d["frames"]:
@@ -77,7 +79,40 @@ def run():
     visit("Home")
     click("Thermodynamics Laboratory")
     assert app.segmented_control[1].value=="Free Exploration"
-    print("Import, optimization, free lab and analytic checks passed")
+    for _,kind in APPLICATIONS:
+        next(w for w in app.selectbox if w.label=="Application").set_value(kind).run()
+        click("Load application defaults")
+        for model in (ISOLATED, STORED):
+            next(w for w in app.selectbox if w.label=="Pneumatic model").set_value(model).run()
+            assert not app.exception,app.exception
+            data=samples()
+            assert data["kind"]==kind and data["supply_visible"]==(model==STORED)
+            assert data["standalone"]==(kind=="standalone")
+    print("All free exploration applications and both preparation models passed")
+
+    visit("Mission Control")
+    original=app.session_state["design"].copy()
+    click("Investigate in Laboratory")
+    assert app.segmented_control[1].value=="Free Exploration"
+    assert app.session_state["design"]==original
+    assert app.session_state["bench"]["application"]=="boom"
+    click("Load flight design")
+    assert samples()["kind"]=="antenna" and samples()["pressure"]==195
+    assert app.session_state["reference"]["application"]=="standalone"
+    next(w for w in app.number_input if w.label=="Regulator (kPa abs)").set_value(210).run()
+    next(w for w in app.number_input if w.label=="Stroke (mm)").set_value(125).run()
+    click("Compare in Design Review")
+    assert app.session_state["design"]==original
+    click("Import shared design into A")
+    assert next(w for w in app.number_input if w.label=="Regulator (kPa abs)").value==210
+    click("Apply revised design")
+    assert app.session_state["phase"]==1 and app.session_state["operation"]==0
+    assert app.session_state["design"]["stroke"]==original["stroke"]
+    assert app.slider[0].value==210
+    click("Investigate in Laboratory")
+    click("Return to Mission Control")
+    assert app.slider[0].value==210
+    print("Import, optimization, explicit transfers, free lab and analytic checks passed")
 
 
 if __name__=="__main__":

@@ -1,11 +1,21 @@
 <!doctype html><html lang="en"><meta charset="utf-8">
 <style>
-*{box-sizing:border-box}body{margin:0;background:#09152a;color:#e8f4ff;font:14px system-ui;border:1px solid #294564;border-radius:14px;overflow:hidden}
+*{box-sizing:border-box}body{margin:0}.station{margin:0;background:#09152a;color:#e8f4ff;font:14px system-ui;border:1px solid #294564;border-radius:14px;overflow:hidden}
 header,footer,nav{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 16px}
 header{font:bold 12px monospace;letter-spacing:1.3px;border-bottom:1px solid #284361;color:#75daff}
 svg{display:block;width:100%;max-height:290px;background:radial-gradient(ellipse at 80% 50%,#102745,transparent 50%)}
 text{fill:#cae2fb;font:18px system-ui;text-anchor:middle}.value{fill:#66deff;font:bold 18px monospace}
-g[data]{cursor:pointer;outline:none}g[data]:is(:hover,:focus) text{fill:#fff;text-decoration:underline}
+g[data]{cursor:pointer;outline:none}g[data]:is(:hover,:focus,[aria-pressed="true"]) text{fill:#fff;text-decoration:underline}
+.hotspot{fill:transparent;stroke:transparent;stroke-width:2;pointer-events:all}
+g[data]:is(:hover,:focus,[aria-pressed="true"])>.hotspot{fill:#72d9fb13;stroke:#70c5e9}
+g[data-command]>.hotspot{stroke:#51c8ef;stroke-dasharray:4 3}
+g[data-command]:is(:hover,:focus)>.hotspot{stroke:#b8f4ff;stroke-dasharray:none}
+#pulse{pointer-events:none}
+#pv svg{height:92px}
+#pv text{font-size:13px}
+#pv .value{font-size:14px}
+#pv,#controls{flex-shrink:0}
+footer{flex-shrink:0}
 footer{color:#c5d9f1;min-height:54px;justify-content:flex-start;border-top:1px solid #253d57}
 section{display:flex;flex-wrap:wrap;background:#11233c;padding:10px}
 section div{flex:1 0 100px;padding-left:10px;color:#a5bfdc;font-size:12px}
@@ -13,7 +23,7 @@ b{display:block;color:#eff9ff;font:600 17px monospace;margin-top:4px}
 button{background:#1e486a;border:1px solid #4387aa;border-radius:7px;padding:7px 11px;color:white;cursor:pointer}
 input{flex:1;min-width:40px;accent-color:#54cff9}
 
-html{height:100%}body{height:100%;display:flex;flex-direction:column;overflow:auto}
+html,body{height:100%}.station-shell{height:100%;width:100%;container-type:inline-size}.station{height:100%;width:100%;display:flex;flex-direction:column;overflow:auto}
 header,footer,nav{padding:6px 10px}footer{min-height:37px;font-size:12px}
 main{display:grid;grid-template-columns:1fr 1fr;flex:1;min-height:136px}
 main>div{min-width:0;position:relative}
@@ -26,9 +36,10 @@ button{font-size:12px;padding:5px 9px}
 button[aria-pressed=true]{color:#041f34;background:#69d8ff}
 section{padding:7px 3px;display:grid;grid-template-columns:repeat(6,1fr)}
 section div{padding-left:7px}b{font-size:clamp(12px,1.7vw,16px)}
-@media(max-width:650px){
+@container(max-width:650px){
 header{flex-wrap:wrap;font-size:10px;gap:4px}
 header div{order:3;width:100%}header button{flex:1}
+header button[hidden]{display:none}
 section{grid-template-columns:repeat(3,1fr);gap:5px}
 main:not(.space):not(.system){grid-template-columns:1fr}main:not(.space):not(.system) .diagram{display:none}
 footer{font-size:11px}nav{gap:5px}
@@ -48,16 +59,17 @@ section{padding:10px 6px}section div{font-size:13px}b{font-size:clamp(14px,1.6vw
 @keyframes confirm{50%{box-shadow:0 0 17px #4af5c562}}
 .pass{padding:4px 9px;border:1px solid #45c6a1;border-radius:5px}
 @media(prefers-reduced-motion:no-preference){.pass{animation:confirm .85s ease-out}#sky{animation:drift 25s infinite alternate linear}}
-@media(max-width:650px){#seek{order:5;flex-basis:100%}button,select{font-size:12px;padding:6px}#clock{font-size:12px}section div{font-size:12px}header{letter-spacing:0}}
+@container(max-width:650px){#seek{order:5;flex-basis:100%}button,select{font-size:12px;padding:6px}#clock{font-size:12px}section div{font-size:12px}header{letter-spacing:0}}
 
-@media(min-width:780px){
- body:has(main.space){display:grid;grid-template-columns:minmax(0,1fr) 150px;grid-template-rows:auto 1fr auto auto}
- body:has(main.space) header,body:has(main.space) nav,body:has(main.space) #pv{grid-column:1/-1}
- body:has(main.space) section{grid-template-columns:1fr;align-items:center;padding-left:14px}
- body:has(main.space) footer{display:none}
- body:has(main.space) .vehicle{border:none}
+@container(min-width:780px){
+ .station:has(main.space){display:grid;grid-template-columns:minmax(0,1fr) 150px;grid-template-rows:auto 1fr auto auto}
+ .station:has(main.space) header,.station:has(main.space) nav,.station:has(main.space) #pv{grid-column:1/-1}
+ .station:has(main.space) section{grid-template-columns:1fr;align-items:center;padding-left:14px}
+ .station:has(main.space) footer{grid-column:1/-1}
+ .station:has(main.space) .vehicle{border:none}
 }
 </style>
+<div class="station-shell"><div class="station">
 <header><span>GAS SYSTEM &nbsp; / &nbsp; <span id="gas"></span></span><div><button data-view="" aria-pressed="true">Split</button><button data-view="system">Circuit</button><button data-view="space">Spacecraft</button></div><span id="mode"></span></header>
 <main><div class="diagram"><svg viewBox="0 0 905 354" xmlns="http://www.w3.org/2000/svg">
 <defs>
@@ -69,26 +81,32 @@ section{padding:10px 6px}section div{font-size:13px}b{font-size:clamp(14px,1.6vw
 <rect width="1020" height="286" fill="url(#grid)"/>
 <path id="supplyLine" d="M129 145H441" stroke="#445a77" stroke-width="10"/>
 <path id="pipe" d="M129 145H181" stroke="#51d8ff" stroke-width="5"/>
-<g data="R1 · Finite stored gas. The tank supplies one charge and is isolated before motion. No onboard compressor.">
+<g data="R1 · Finite stored gas. The tank supplies one charge and is isolated before motion.">
 <rect x="22" y="105" width="118" height="80" rx="38" fill="url(#metal)"/>
 <rect x="30" y="113" width="102" height="64" rx="32" fill="#12395b"/>
 <path d="M52 106v78M110 106v78" stroke="#7196af" stroke-width="4"/>
-<text x="81" y="80">R1 · Tank</text><text class="value" x="81" y="150" style="font-size:15px" id="tank"/><text x="81" y="210">100 cm³</text></g>
-<g data="V1 · Isolation valve. Open to enable supply. Close after charging to disconnect the reservoir.">
+<text x="81" y="80">R1 · Tank</text><text class="value" x="81" y="150" style="font-size:15px" id="tank"/><text x="81" y="210" id="tankVolume"/></g>
+<g data-part="isolation" data="V1 · Isolation valve. Open to enable supply. Close after charging to disconnect the reservoir.">
 <path id="iso" d="M162 131l38 28v-28l-38 28Z" stroke="#abcee7" stroke-width="2"/>
 <text x="181" y="108">V1</text><text x="181" y="184" id="v1"/></g>
-<g data="PR · Ideal pressure regulator. The setpoint defines the initial absolute chamber pressure only.">
+<g data-part="regulator" data="PR · Ideal pressure regulator. The setpoint defines the initial absolute chamber pressure only.">
 <rect x="237" y="119" width="52" height="52" rx="6" fill="#1b3452" stroke="#7bafdb" stroke-width="2"/>
 <path d="M244 159l34-30m-14 0h14v14M263 119v-18l-6-5 12-7-12-7 6-4" stroke="#75dfff" stroke-width="3" fill="none"/>
 <text x="263" y="60">Regulator</text><text class="value" x="263" y="199" id="pr"/><text x="263" y="218">kPa set</text></g>
-<g data="V2 · Normally closed solenoid. Opens only for the idealized charge event, then reseats to trap a fixed mass.">
+<g data-part="fill" data="V2 · Normally closed solenoid. Opens only for the idealized charge event, then reseats to trap a fixed mass.">
 <path id="fillValve" d="M330 131l38 28v-28l-38 28Z" stroke="#b7d5eb" stroke-width="2" fill="#334962"/>
 <path d="M349 145V117" stroke="#b7d5eb" stroke-width="3"/><rect x="336" y="95" width="26" height="22" fill="#284965" stroke="#b7d5eb"/><path d="M336 117l26-22" stroke="#b7d5eb"/>
 <text x="349" y="77">V2 · Fill</text><text id="v2state" x="349" y="185">Shut</text></g>
-<g data="PT / TT · Absolute chamber pressure and uniform ideal-gas temperature. The rod side vents to vacuum.">
 <path d="M454 116V67H525" stroke="#76adca" stroke-width="3" fill="none"/>
-<circle cx="454" cy="67" r="19" fill="#153451" stroke="#5ab6de"/><circle cx="525" cy="67" r="19" fill="#153451" stroke="#5ab6de"/>
-<text x="454" y="72">PT</text><text x="525" y="72">TT</text></g>
+<g data-part="pressure" data="PT · Absolute chamber pressure.">
+<circle cx="454" cy="67" r="19" fill="#153451" stroke="#5ab6de"/><text x="454" y="72">PT</text></g>
+<g data-part="temperature" data="TT · Uniform chamber gas temperature.">
+<circle cx="525" cy="67" r="19" fill="#153451" stroke="#5ab6de"/><text x="525" y="72">TT</text></g>
+<g id="latchGroup" data-part="latch" data="Latch · Secures the load during charging.">
+<path d="M751 128v-10a12 12 0 0 1 24 0v10" fill="none" stroke="#a5d8f0" stroke-width="4"/>
+<rect x="744" y="128" width="38" height="29" rx="5" fill="#183952" stroke="#a5d8f0" stroke-width="2"/>
+<circle cx="763" cy="140" r="3" fill="#78ddf4"/>
+<text x="763" y="96">Latch</text><text x="763" y="183" id="latchState"/></g>
 <g data="Cylinder · A larger bore increases both initial thrust and swept volume. Pressure falls as the trapped gas expands.">
 <rect id="shell" x="409" width="283" rx="6" fill="url(#metal)"/>
 <rect id="bore" x="419" width="263" fill="#091629"/>
@@ -100,7 +118,8 @@ section{padding:10px 6px}section div{font-size:13px}b{font-size:clamp(14px,1.6vw
 <text x="548" y="233" id="boreLabel"/></g>
 <g data="XT · Rod travel drives the payload through an ideal displacement ratio. Loads and moving mass are reflected to the rod.">
 <path d="M489 206H670" stroke="#6b8aaa" stroke-width="2"/><circle id="xt" cy="206" r="5" fill="#6ce3ff"/>
-<text x="549" y="261" class="value" id="travel"/>
+<text x="549" y="258" class="value" id="travel"/>
+<text x="549" y="279" id="gasState" style="font-size:14px"/>
 <path d="M692 179H874" stroke="#5687ac" stroke-dasharray="5 4" fill="none"/>
 </g>
 <path id="pulse" d="M140 145H421" stroke="#8cffe1" stroke-width="5"/>
@@ -148,34 +167,159 @@ section{padding:10px 6px}section div{font-size:13px}b{font-size:clamp(14px,1.6vw
 <text x="260" y="307" style="font:16px system-ui;fill:#c4dff9" id="mechanism"/>
 </svg></div></main>
 <section id="meters"></section>
-<nav id="controls"><button id="play">Play</button><button id="reset">Reset</button><input aria-label="Simulation time" type="range" min="0" value="0" id="seek"><select id="speed" aria-label="Playback speed relative to simulation"><option value="auto">Auto</option><option value="0.01">0.01×</option><option value="0.05">0.05×</option><option value="0.25">0.25×</option><option value="1">1× real time</option><option value="2">2×</option></select><span id="clock"></span></nav>
-<div id="pv" style="padding:0 15px"><svg viewBox="0 0 710 92" style="height:69px">
-<text x="68" y="33">P–V path</text><text x="68" y="58" style="font-size:15px" class="value" id="pvVal"/>
-<path d="M142 7V76H696" fill="none" stroke="#547598"/>
+<nav id="controls"><button id="play" aria-label="Play or pause calculated playback">Play</button><button id="reset">Reset</button><input aria-label="Simulation time" type="range" min="0" value="0" id="seek"><select id="speed" aria-label="Playback speed relative to simulation"><option value="auto">Auto</option><option value="0.01">0.01×</option><option value="0.05">0.05×</option><option value="0.25">0.25×</option><option value="1">1× real time</option><option value="2">2×</option></select><span id="clock"></span></nav>
+<div id="pv" style="padding:0 12px"><svg viewBox="0 0 710 96" role="img" aria-label="Plot of the calculated trajectory">
+<text x="75" y="32" id="graphY"/>
+<text x="75" y="55" class="value" id="pvVal"/>
+<path d="M186 9V67H686" fill="none" stroke="#547598"/>
+<text x="155" y="15" id="maxY"/><text x="155" y="66" id="minY"/>
+<text x="186" y="84" id="minX"/><text x="682" y="84" id="maxX"/>
+<text x="435" y="86" id="graphX"/>
 <path id="curve" stroke="#5098c9" stroke-width="2" fill="none"/>
-<circle id="pt" r="5" fill="#5af3cc"/><text x="631" y="23" style="font-size:14px">Volume →</text>
+<circle id="pt" r="5" fill="#5af3cc"/>
 </svg></div>
-<footer id="note" aria-live="polite">Select a circuit component to inspect it. Absolute pressures · schematic scale.</footer>
+<footer id="note" aria-live="polite"></footer>
+</div></div>
 <script>
-const d=__DATA__, el=id=>document.getElementById(id), put=(id,s)=>el(id).textContent=s;
-for(const g of document.querySelectorAll('g[data]')){
- g.setAttribute('tabindex',0);g.setAttribute('role','button');g.setAttribute('aria-label',g.getAttribute('data'));
- g.onclick=()=>put('note',g.getAttribute('data'));g.onkeydown=e=>{if(['Enter',' '].includes(e.key))g.onclick()}
+function trajectorySample(frames, time) {
+ const last=frames.length-1, end=frames[last][0];
+ const cursor=time>=end-Math.max(1,end)*1e-12?end:Math.max(0,time);
+ let index=0;
+ while(index<last&&frames[index+1][0]<=cursor)index++;
+ const next=Math.min(index+1,last);
+ const start=frames[index], finish=frames[next];
+ const mix=finish[0]>start[0]?(cursor-start[0])/(finish[0]-start[0]):0;
+ return {cursor,index,next,mix,values:start.map((value,i)=>value+(finish[i]-value)*mix)};
 }
-put('gas',d.gas);put('mode',d.mode);el('mode').style.color=d.warning?'#ffaf64':d.charged?'#60eeb9':'#88cbff';
-put('tank',d.tank+' kPa');put('pr',d.pressure);put('v1',d.open?'Open':'Shut');
+
+function renderStation(station, d, sendCommand) {
+const initialHTML = station.dataset.initialHtml ||= station.innerHTML;
+const previousView = station.querySelector('main')?.className;
+station.innerHTML = initialHTML;
+const el = id => station.querySelector('#'+id);
+const put = (id, value) => { el(id).textContent = value; };
+const parts = [...station.querySelectorAll('g[data]')];
+const selector = station.querySelector('header div');
+const main = station.querySelector('main');
+const diagram = station.querySelector('.diagram svg');
+const viewButtons = [...selector.querySelectorAll('button')];
+const modelNote = d.lab
+    ? d.supply_visible
+        ? 'Ideal stored-gas preparation · the tank is isolated during playback.'
+        : 'Isolated test charge · force arrows share one scale.'
+    : d.live ? 'Outlined components accept commands. Select any component to inspect it.'
+        : d.replay ? 'Calculated playback · select a component to inspect it.'
+        : 'Select a circuit component to inspect it. Absolute pressures · schematic scale.';
+let selected = parts.find(part => d.live?.selected && part.dataset.part === d.live.selected);
+let reading;
+let pulseTimer;
+if(d.standalone){
+ selector.hidden = true;
+ selector.style.display = 'none';
+ main.className = 'system';
+}else if(previousView){
+ main.className = previousView;
+}else if(d.live && station.clientWidth <= 650){
+ main.className = 'system';
+}
+if(!d.supply_visible){
+ for(const id of ['supplyLine','pipe','pulse'])el(id).style.display='none';
+ for(const part of parts.filter(g => /^(R1|V1|V2|PR)/.test(g.getAttribute('data')))){
+   part.style.display='none';
+ }
+ diagram.setAttribute('viewBox','385 35 510 310');
+}
+el('latchGroup').style.display = d.latch_visible ? '' : 'none';
+put('latchState', d.replay ? 'Released' : d.live?.commands.includes('latch') ? 'Ready' : 'Secured');
+put('gas',d.gas);
+put('mode',d.mode);
+el('mode').style.color=d.warning?'#ffaf64':d.charged?'#60eeb9':'#88cbff';
+put('tank',d.tank+' kPa');put('tankVolume',d.tank_volume+' cm³');
+put('pr',d.setpoint);put('v1',d.open?'Open':'Shut');
 el('iso').setAttribute('fill',d.open?'#21ceac':'#334962');
 if(d.open)el('pipe').setAttribute('d','M129 145H349');
-put('boreLabel', 'Ø '+d.diameter+' mm  ·  '+d.load+' N load');
-put('craft',{solar:'Solar wing',antenna:'Antenna',boom:'Sensor boom'}[d.kind]);
+put('boreLabel','Ø '+d.diameter+' mm  ·  '+d.load+' N load');
+put('craft',{solar:'Solar wing',antenna:'Antenna',boom:'Sensor boom'}[d.kind] || '');
 const h=32+1.55*d.diameter;
 for(const id of ['shell','bore','charge','seal']){
  const H=h+(id==='shell'?18:0);el(id).setAttribute('y',145-H/2);el(id).setAttribute('height',H)
 }
-const xpv=v=>145+540*(v-d.volume)/Math.max(.000001,d.frames.at(-1)[7]-d.volume);
-const ypv=p=>10+60*(d.pressure-p)/Math.max(.000001,d.pressure-d.frames.at(-1)[2]);
-el('curve').setAttribute('d',d.frames.map((z,j)=>(j?'L':'M')+xpv(z[7])+' '+ypv(z[2])).join(' '));
-if(d.frames.length===1)el('pv').style.display='none';
+const graph = d.chart || {
+ x: d.frames.map(z=>z[7]), y: d.frames.map(z=>z[2]),
+ xlabel:'Volume (cm³)', ylabel:'Pressure (kPa)'
+};
+const minX=Math.min(...graph.x), maxX=Math.max(...graph.x);
+const minY=Math.min(...graph.y), maxY=Math.max(...graph.y);
+const graphX = x => minX===maxX ? 186 : 186+500*(x-minX)/(maxX-minX);
+const graphY = y => minY===maxY ? 38 : 65-54*(y-minY)/(maxY-minY);
+const displayValue = value => Number(value.toPrecision(4)).toString();
+put('graphX',graph.xlabel);put('graphY',graph.ylabel);
+put('minX',displayValue(minX));put('maxX',minX===maxX?'':displayValue(maxX));
+put('minY',displayValue(minY));put('maxY',minY===maxY?'':displayValue(maxY));
+el('curve').setAttribute('d',graph.x.map((x,j)=>(j?'L':'M')+graphX(x)+' '+graphY(graph.y[j])).join(' '));
+if(!d.replay)el('pv').style.display='none';
+
+function describe(part) {
+ const id = part.dataset.part;
+ const info = part.getAttribute('data');
+ if(id === 'pressure')return info+(d.charged ? ' '+reading.p.toFixed(1)+' kPa absolute.' : ' No charged chamber reading.');
+ if(id === 'temperature')return info+(d.charged ? ' '+reading.T.toFixed(1)+' K.' : ' No charged chamber reading.');
+ if(id === 'isolation')return info+' V1 is '+(d.open?'open.':'shut.');
+ if(id === 'fill')return info+(d.charged?' Charge admitted.':' Chamber uncharged.');
+ if(id === 'regulator')return info+' Setpoint '+d.setpoint+' kPa absolute.';
+ if(id === 'latch')return d.replay ? 'Latch released. Playback follows the calculated trajectory.'
+     : d.live?.commands.includes('latch') ? 'Latch ready. Activate to start deployment.'
+     : 'Latch secured. Charge and isolate the chamber, then submit your prediction.';
+ return info;
+}
+function inspect(){
+ for(const part of parts)part.setAttribute('aria-pressed', String(part === selected));
+ put('note', selected ? describe(selected) : modelNote);
+}
+function wireParts(){
+ for(const part of parts) {
+   if(part.style.display === 'none')continue;
+   const id = part.dataset.part;
+   const actionable = d.live?.commands.includes(id) || (id === 'regulator' && d.live?.regulator);
+   const action = {
+     isolation: d.open?'Close isolation valve':'Open isolation valve',
+     fill:'Charge chamber', regulator:'Adjust regulator setpoint', latch:'Release deployment latch',
+   }[id];
+   const name = actionable ? action : part.getAttribute('data').split(' · ')[0]+' — inspect';
+   part.setAttribute('tabindex',0);
+   part.setAttribute('role','button');
+   part.setAttribute('aria-label',name);
+   part.toggleAttribute('data-command',Boolean(actionable));
+   const activate = () => {
+     selected = part;
+     inspect();
+     if(actionable)sendCommand(id);
+   };
+   part.onclick = activate;
+   part.onkeydown = e => {
+     if(e.key === 'Enter' || e.key === ' '){
+       e.preventDefault();
+       if(!e.repeat)activate();
+     }
+   };
+ }
+}
+function addHotspots(){
+ if(main.className==='space')return;
+ for(const part of parts) {
+   if(part.style.display === 'none' || part.firstElementChild?.classList.contains('hotspot'))continue;
+   const bounds = part.getBBox();
+   if(!bounds.width || !bounds.height)continue;
+   const hit = document.createElementNS('http://www.w3.org/2000/svg','rect');
+   const pad = 5;
+   for(const [key,val] of Object.entries({x:bounds.x-pad,y:bounds.y-pad,
+       width:bounds.width+2*pad,height:bounds.height+2*pad,rx:5})){
+     hit.setAttribute(key,val);
+   }
+   hit.classList.add('hotspot');
+   part.prepend(hit);
+ }
+}
 const solar=d.kind==='solar',boom=d.kind==='boom';
 el('sky').innerHTML=Array.from({length:64},(_,i)=>'<circle cx="'+(i*137%520)+'" cy="'+(39+i*73%219)+'" r="'+(.5+i%3*.35)+'" fill="#accef6" opacity=".6"/>').join('');
 el('body').setAttribute('transform',solar?'translate(260 205)':boom?'translate(95 166)':'translate(164 214)');
@@ -207,40 +351,40 @@ function mechanism(a,x){
  put('output',boom?x.toFixed(1)+' mm':((solar?90:75)*a).toFixed(1)+'° travel');
 }
 function fitViews(){
- if(d.lab)return;
- const narrow=innerWidth<=650,split=document.querySelector('[data-view=""]');
- split.hidden=narrow;
- const main=document.querySelector('main');
- if(narrow&&!main.className)main.className='space';
- for(const b of document.querySelectorAll('[data-view]'))b.setAttribute('aria-pressed',b.dataset.view===main.className);
+ if(d.standalone)return;
+ const narrow=station.clientWidth<=650;
+ viewButtons[0].hidden=narrow;
+ if(narrow&&!main.className)main.className=d.live||d.lab?'system':'space';
+ for(const button of viewButtons)button.setAttribute('aria-pressed',button.dataset.view===main.className);
+ addHotspots();
 }
-fitViews();
-window.addEventListener('resize',fitViews);
-for(const button of document.querySelectorAll('[data-view]'))button.onclick=()=>{
- document.querySelector('main').className=button.dataset.view;
- for(const b of document.querySelectorAll('[data-view]'))b.setAttribute('aria-pressed',b===button);
+const resizeObserver = new ResizeObserver(fitViews);
+resizeObserver.observe(station);
+for(const button of viewButtons)button.onclick=()=>{
+ main.className=button.dataset.view;
+ fitViews();
 };
 
 const last=d.frames.length-1,end=d.frames[last][0],reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const forceScale=Math.max(1,...d.frames.map(z=>Math.abs(z[5])),...d.resistance);
 let ticket=0, cursor=0;
 function draw(time){
- cursor=Math.min(end,Math.max(0,time));
- let i=0;
- while(i<last&&d.frames[i+1][0]<=cursor)i++;
- const lo=d.frames[i], hi=d.frames[Math.min(i+1,last)];
- const mix=hi[0]>lo[0]?(cursor-lo[0])/(hi[0]-lo[0]):0;
- const [t,x,p,T,v,f,w,V]=lo.map((val,j)=>val+(hi[j]-val)*mix);
+ const sample=trajectorySample(d.frames,time);
+ cursor=sample.cursor;
+ const [t,x,p,T,v,f,w,V]=sample.values;
+ reading = {p,T};
  const resistance=d.load+d.friction+d.damping*v;
  const a=Math.min(1,x/d.stroke), u=181*a;
  el('piston').setAttribute('transform','translate('+u+' 0)');el('xt').setAttribute('cx',489+u);
  el('charge').setAttribute('width',d.charged?61+u:0);
  el('charge').setAttribute('opacity',.24+.76*p/d.pressure);
  put('travel','XT  '+x.toFixed(1)+' / '+d.stroke+' mm');
- if(!d.lab)mechanism(a,x);
+ put('gasState',!d.charged?'':!d.replay?'Charge held':x<=0?'Initial charge':
+     cursor<end?'Expanding':d.status==='Completed'?'Full expansion':'Motion ended');
+ if(!d.standalone)mechanism(a,x);
  if(d.charged){
    const a1=120*f/forceScale,a2=120*resistance/forceScale;
-   el('drive').setAttribute('d','M493 299h'+a1);
+   el('drive').setAttribute('d','M540 299h'+a1);
    el('oppose').setAttribute('d','M871 299h-'+a2);
    put('thrust','Gas '+f.toFixed(1)+' N');put('resist','Resistance '+resistance.toFixed(1)+' N');
    el('drive').style.visibility=Math.abs(a1)<.1?'hidden':'visible';
@@ -250,17 +394,30 @@ function draw(time){
  const overspeed=d.peak!==null&&(v>d.peak||(complete&&d.status==='Completed'&&v>d.arrival));
  const timedOut=d.deadline!==null&&t>d.deadline;
  if(d.replay){
-   const summary=d.status==='Failed to start'?'NO START':d.status==='Completed'?d.mode:'PARTIAL · '+d.status.toUpperCase();
+   const summary=d.status==='Failed to start'?'FAILED TO START':d.status==='Completed'?d.mode:'PARTIAL · '+d.status.toUpperCase();
    put('mode',complete?summary:overspeed?'SPEED LIMIT':timedOut?'TIME LIMIT':(100*a).toFixed(0)+'% TRAVEL');
    el('mode').style.color=(complete?d.warning||d.status!=='Completed':overspeed||timedOut)?'#ffb86e':'#61f6c5';
    el('mode').classList.toggle('pass',complete&&d.mode==='QUALIFIED');
  }
  el('meters').innerHTML=[['Chamber',p.toFixed(1)+' kPa'],['Gas temp',T.toFixed(1)+' K'],['Volume',V.toFixed(1)+' cm³'],['Gas thrust',f.toFixed(2)+' N'],['Velocity',v.toFixed(3)+' m/s'],['Gas work',w.toFixed(3)+' J']].map(([k,val])=>'<div'+(k==='Velocity'&&overspeed?' class="limit"':'')+'>'+k+'<b>'+(d.charged||k==='Volume'?val:'—')+'</b></div>').join('');
- el('pt').setAttribute('cx',xpv(V));el('pt').setAttribute('cy',ypv(p));put('pvVal',p.toFixed(1)+' kPa');
+ const {index,next,mix}=sample;
+ const gx = graph.x[index]+(graph.x[next]-graph.x[index])*mix;
+ const gy = graph.y[index]+(graph.y[next]-graph.y[index])*mix;
+ el('pt').setAttribute('cx',graphX(gx));el('pt').setAttribute('cy',graphY(gy));
+ put('pvVal',displayValue(gy));
  put('clock','Sim '+t.toFixed(4)+' s');el('seek').value=cursor;
  el('seek').setAttribute('aria-valuetext',t.toFixed(4)+' seconds, '+x.toFixed(1)+' millimeters');
+ if(selected && ['pressure','temperature'].includes(selected.dataset.part)){
+   const detail=describe(selected);
+   if(el('note').textContent!==detail)put('note',detail);
+ }
 }
-function pause(){cancelAnimationFrame(ticket);ticket=0;put('play',cursor>=end?'Replay':'Play')}
+function pause(){
+ cancelAnimationFrame(ticket);
+ ticket=0;
+ put('play',cursor>=end?'Replay':'Play');
+ el('note').setAttribute('aria-live','polite');
+}
 el('seek').max=end;el('seek').step=end/1000||1;
 el('seek').oninput=e=>{draw(+e.target.value);pause()};
 el('reset').onclick=()=>{draw(0);pause()};
@@ -273,36 +430,34 @@ function start(){
    previous=now;
    if(cursor<end)ticket=requestAnimationFrame(tick);else pause()
  }
+ el('note').setAttribute('aria-live','off');
  put('play','Pause');ticket=requestAnimationFrame(tick)
 }
 el('speed').options[0].textContent='Auto · '+Math.min(1,end/5).toPrecision(2)+'×';
 el('play').onclick=()=>ticket?pause():start();
-if(d.open&&!reduce){
- el('iso').animate([{opacity:.3},{opacity:1}],{duration:500});
- if(d.charged){
-   put('note','Charge pulse illustration · fill duration and flow rate are not modeled.');
-   put('v2state','Pulse');
-   el('fillValve').setAttribute('fill','#55f1d2');
-   el('pulse').style.display='block';
-   el('charge').animate([{opacity:0},{opacity:1}],{duration:1100});
-   setTimeout(()=>{el('pulse').style.display='none';put('v2state','Shut');el('fillValve').setAttribute('fill','#334962')},1150);
- }
-}
-if(d.lab){
- document.querySelector('main').className='system';
- document.querySelector('header div').style.display='none';
- el('supplyLine').style.display='none';
- el('pipe').style.display='none';
- document.querySelector('.diagram svg').setAttribute('viewBox','379 22 524 323');
- for(const g of document.querySelectorAll('g[data]')){
-   if(/^(R1|V1|V2|PR)/.test(g.getAttribute('data')))g.style.display='none';
- }
- const sensor=document.querySelector('g[data^="PT"]');
- for(const attr of ['data','aria-label'])sensor.setAttribute(attr,'PT / TT · Pressure and temperature in the isolated charge. Back pressure is set separately.');
- put('note',last?'Drag the timeline to inspect the isolated charge. Arrow lengths share one force scale.':'Isolated test charge · the tank and regulator are disconnected.');
+if(d.fill_pulse&&!reduce){
+ put('v2state','Pulse');
+ el('fillValve').setAttribute('fill','#55f1d2');
+ el('pulse').style.display='block';
+ el('charge').animate([{opacity:0},{opacity:1}],{duration:1100});
+ pulseTimer = setTimeout(()=>{
+   el('pulse').style.display='none';put('v2state','Shut');el('fillValve').setAttribute('fill','#334962');
+ },1150);
 }
 if(!d.charged)el('forces').style.display='none';
 if(!last)el('controls').style.display='none';
-draw(0);if(last&&d.auto&&!reduce)start();
+draw(0);
+wireParts();
+if(d.standalone)addHotspots();else fitViews();
+inspect();
+if(last&&d.auto&&!reduce)start();
+return () => {
+ pause();
+ clearTimeout(pulseTimer);
+ resizeObserver.disconnect();
+};
+}
 
+const d=__DATA__, el=document.querySelector('.station');
+renderStation(el, d);
 </script></html>
