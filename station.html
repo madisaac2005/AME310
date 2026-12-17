@@ -166,12 +166,16 @@ function mechanism(a,x){
  el('payload').innerHTML=art;
  put('output',boom?x.toFixed(1)+' mm':((solar?90:75)*a).toFixed(1)+'° travel');
 }
-if(innerWidth<=650){
- document.querySelector('main').className='space';
- const split=document.querySelector('[data-view=""]');
- split.hidden=true;split.setAttribute('aria-pressed',false);
- document.querySelector('[data-view="space"]').setAttribute('aria-pressed',true);
+function fitViews(){
+ if(d.lab)return;
+ const narrow=innerWidth<=650,split=document.querySelector('[data-view=""]');
+ split.hidden=narrow;
+ const main=document.querySelector('main');
+ if(narrow&&!main.className)main.className='space';
+ for(const b of document.querySelectorAll('[data-view]'))b.setAttribute('aria-pressed',b.dataset.view===main.className);
 }
+fitViews();
+window.addEventListener('resize',fitViews);
 for(const button of document.querySelectorAll('[data-view]'))button.onclick=()=>{
  document.querySelector('main').className=button.dataset.view;
  for(const b of document.querySelectorAll('[data-view]'))b.setAttribute('aria-pressed',b===button);

@@ -29,3 +29,11 @@ Based on mission-control-redesign 9dc0ffd. The Stage 1 Git commit preserves the 
 - Design Review keeps two independently editable candidates per mission, imports the latest flight configuration, displays margins and runs an optional constrained grid search. Search does not guarantee a global optimum.
 - Local Python 3.12 / Streamlit 1.68 tests passed for all three missions, failure and reset cases, all four lab trials, reference pinning, import, candidate isolation, optimization and analytic pressure, temperature, force and work across the three processes. JavaScript passed node --check.
 - Remaining checks at commit time include live Cloud rendering and phone-width usability. Joint geometry is illustrative. There is no variable mechanical advantage, time-dependent filling or multi-session storage.
+
+### Cloud verification · 96524e8
+
+Verified https://ame310-redesign.streamlit.app/ on the redesign deployment. Cloud initially retained the Stage 1 diagram function and rejected the new lab parameter. Rebooting only the redesign app resolved the mixed-version import. If this symptom recurs after an update, check the Cloud logs and restart that deployment.
+
+- Ran the antenna assignment through all five phases. At 40 N·s/m, arming required the prediction, the antenna reached 75°, and the result was 96/100 with full travel.
+- Imported that configuration into candidate A. Both reference and imported designs qualified at 80.9 mg. Ran Expansion paths through the observation and explanation. Returning to Mission Control retained the debrief and resetting returned to briefing.
+- Reviewed the desktop split view and 390 px briefing. Adjusted the split selector to track iframe resizes, then reran both local test suites and the JavaScript syntax check. Narrow screens stack the controls and displays. Full phone gameplay and live solar and boom walkthroughs remain untested.
