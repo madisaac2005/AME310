@@ -111,12 +111,15 @@ def console(missions, baseline, gases, simulate, evaluate, plots):
             ss.initial["damping"]=15.
             st.caption(m["level"].upper()+"   /   ORBITAL VACUUM")
             st.write(m["description"])
+            st.markdown("**Target**　"+{"antenna":"Raise the antenna 75°","solar":"Unfold both wings 90°","boom":"Extend the sensor 180 mm"}[m["kind"]])
             st.button("Begin design →",on_click=begin,type="primary",width="stretch")
-            st.caption("Size the charge, prepare the valves and release the latch. Qualify with the smallest P₀V₀ budget you can.")
+            st.caption("The starting design has low damping. Protect the latch from a hard arrival while using as little charge as possible.")
         c=ss.initial if not phase else ss.design
         if phase==1:
             controls(c,gases)
             action("Review preflight →",2)
+        if phase:
+            ss.flight_design=(ss.target,c.copy())
         r=simulate(c)
         checks=evaluate(c,r,m)
         reserve=c["supply"]-c["pressure"]*(1+c["volume"]/100)
@@ -159,6 +162,7 @@ def console(missions, baseline, gases, simulate, evaluate, plots):
                 action("Review debrief →",4,4)
         if phase==4:
             action("Refine design",1)
+            st.caption("This configuration is available in Design Review.")
             st.caption(f'Attempt {len(ss.history)+(ss.get("logged")!=ss.revision)}  /  Same mission')
         if phase in (2,3) and op<4:
             action("Return to design",1,primary=False)
@@ -179,23 +183,23 @@ def console(missions, baseline, gases, simulate, evaluate, plots):
         if phase==4:
             report(c,m,r,checks,plots)
         else:
-            st.markdown(f'**Chamber limits**　 {m["pmax"]} kPa　 /　 {m["vmax"]} cm³')
-            st.markdown(f'**Flight limits**　 Peak {m["peakmax"]} m/s　 /　 Arrival {m["speedmax"]} m/s　 /　 {m["timemax"]} s')
+
+            st.markdown(f'**Limits**　 {m["pmax"]} kPa   /   {m["vmax"]} cm³　 ·　 Peak {m["peakmax"]} m/s　 /　 Arrival {m["speedmax"]} m/s　 /　 {m["timemax"]} s')
     with st.expander("Model assumptions & equations"):
         st.latex(r"m_g=\frac{P_0 V_0}{RT_0},\quad V=V_0+Ax,\quad P=P_0(V_0/V)^n,\quad Q=\Delta U+\int P\,dV")
         st.write("The evacuated chamber and rigid 100 cm³ tank equilibrate thermally at the selected temperature during ideal charging. Tank pressure drops by P₀V₀/Vtank. The combined gas has zero change in internal energy with the latch fixed. No line volume, regulator loss or fill time is resolved. Supply margin is remaining tank pressure above the setpoint.")
         st.write("After isolation, the solver integrates forward motion in vacuum with constant load, dry friction and viscous damping. Antenna and array angles scale linearly to 75° and 90° at full travel. The boom moves one-to-one. Equivalent loads represent the mechanism at the rod. Reset starts a new independent trial.")
 
-def diagram(c, m, r, mode, opened=False, charged=False, replay=False, warning=False):
+def diagram(c, m, r, mode, opened=False, charged=False, replay=False, warning=False, lab=False):
     # Preserve the first, peak-speed and terminal samples, even for a failed start.
     idx = np.unique(np.r_[np.linspace(0,len(r["t"])-1, min(360,len(r["t"])),dtype=int),
                           np.argmax(r["v"])]) if replay else [0]
     frames = np.column_stack([r[k][idx]*scale for k,scale in zip(
         ("t","x","P","T","v","Fgas","Wb","V"), (1,1000,.001,1,1,1,1,1e6))])
     data = dict(c, kind=m["kind"], frames=frames.tolist(), mode=mode,
-                open=opened, charged=charged, warning=warning, auto=replay,
+                open=opened, charged=charged, warning=warning, auto=replay, lab=lab,
                 tank=round(c.get("supply",600)-(c["pressure"]*c["volume"]/100 if charged else 0),1))
     template = Path(__file__).with_name("station.html").read_text(encoding="utf8")
-    st.iframe(template.replace("__DATA__", json.dumps(data,allow_nan=False)), height="content",
+    st.iframe(template.replace("__DATA__", json.dumps(data,allow_nan=False)), height=(395 if replay else 275) if lab else (455 if replay else 337),
               alt="Interactive pneumatic circuit and deployment telemetry")
 

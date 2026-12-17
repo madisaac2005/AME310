@@ -10,6 +10,7 @@ Use Python 3.12 in the repository root.
 python -m pip install -r requirements.txt
 python -m streamlit run app.py
 python test_missions.py
+python test_workstations.py
 ```
 
 For a separate Streamlit Community Cloud preview, choose madisaac2005/AME310, branch mission-control-redesign, entry point app.py and Python 3.12. Keep the original deployment on its existing branch.
@@ -22,7 +23,11 @@ For a separate Streamlit Community Cloud preview, choose madisaac2005/AME310, br
 4. Arm and release. Pause or scrub the calculated path. The clock shows physical time even during slowed playback.
 5. Review the debrief. Compare useful work with gas work, then refine the design. Reset to briefing starts a fresh assignment. Attempts are session-local.
 
-Laboratory retains guided investigations, actuator comparison and free exploration. Design review provides direct access to the original mission assessment, plots, energy checks and design comparison.
+Laboratory offers four prediction-led trials and a free bench. Commit a prediction, choose a test setting, run the experiment and compare the paths. Pin a free run before changing inputs to retain a reference. Expand the verification panel for a time-step check and energy accounting.
+
+Design Review compares two candidates for the same payload. Import the latest flight settings into A or edit either design directly. Check margins and compare curves. The optional optimizer searches a limited set of pressure and damping combinations for lower gas mass or shorter time. Applying a suggestion changes only the selected review candidate.
+
+Use Split, Circuit or Spacecraft in Mission Control. On narrow screens switch between the two detailed views. Animation shows illustrative linkage geometry. Piston displacement drives the ideal travel ratio, with no separate joint-force or torque calculation.
 
 ## Model scope
 
@@ -37,7 +42,8 @@ Antenna rotation (75°), array opening (90°) and boom extension (180 mm) follow
 - app.py contains the solver, legacy lab and workstation routing.
 - mission_control.py manages operations, state, preparation checks and debrief.
 - station.html draws the interactive SVG schematic and calculated samples in a Streamlit iframe.
-- test_missions.py runs simulated Streamlit interactions.
+- workstations.py contains the lab and comparative design review.
+- test_missions.py and test_workstations.py run simulated Streamlit interactions and check the physics.
 - DEVELOPMENT_STATUS.md records checks and remaining work.
 
 Educational simulation only.

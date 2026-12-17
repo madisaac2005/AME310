@@ -1,0 +1,308 @@
+"""Experiment bench and two-candidate actuator trade studies."""
+import numpy as np
+import plotly.graph_objects as go
+import streamlit as st
+
+from mission_control import diagram
+
+PATHS = ["Isothermal", "Polytropic", "Isentropic"]
+CHANNELS = {
+    "Pressure": ("P", 1e-3, "kPa"), "Temperature": ("T", 1, "K"),
+    "Gas work": ("Wb", 1, "J"), "Gas thrust": ("Fgas", 1, "N"),
+    "Velocity": ("v", 1, "m/s"), "Net force": ("Fnet", 1, "N"),
+    "Heat": ("Q", 1, "J"), "Load work": ("Wload", 1, "J"),
+    "Travel": ("x", 1000, "mm"), "Volume": ("V", 1e6, "cm³"),
+    "Time": ("t", 1, "s"),
+}
+LESSONS = {
+    "01   Expansion paths": (
+        "Compare three expansions from the same initial state through the same stroke.",
+        "Which path gives the most gas work?", PATHS, "Isothermal", "Gas work",
+        "Heat entering the isothermal gas keeps T constant. Its pressure stays highest as volume increases, giving the largest area under the P–V curve."),
+    "02   Pressure, volume & temperature": (
+        "Increase the stroke of an insulated, reversible cylinder. Keep charge and bore fixed.",
+        "What happens to the final temperature?", ["Rises", "Falls", "Stays constant"], "Falls", "Temperature",
+        "The expanding gas transfers energy as work without heat input. Internal energy and temperature fall. For this ideal gas, TV⁽ᵞ⁻¹⁾ is constant."),
+    "03   Actuator force": (
+        "Increase bore at fixed pressure. Compare thrust before the piston starts to move.",
+        "Doubling bore multiplies initial thrust by…", ["2", "4", "8"], "4", "Gas thrust",
+        "Thrust equals pressure difference times πD²/4. A larger bore also sweeps more volume per millimeter, so pressure falls faster with travel."),
+    "04   Boundary work": (
+        "Vary the polytropic exponent between the two limiting paths. Keep the endpoint volume fixed.",
+        "As n increases, what happens to gas work?", ["Increases", "Decreases", "Unchanged"], "Decreases", "Pressure",
+        "A higher exponent gives a faster pressure drop for V > V₀. The reduced area under the curve is less boundary work. Only part of that work reaches the load."),
+}
+FREE = "Free experimentation"
+
+
+def ribbon(title, detail):
+    st.markdown(f'<div style="border-top:2px solid #45cfff;padding:9px 0;color:#62d8ff;font:600 14px monospace;letter-spacing:1px">{title} &nbsp; / &nbsp; {detail}</div>',unsafe_allow_html=True)
+
+
+def overlay(runs, default, key, axis="Volume"):
+    col1,col2=st.columns(2)
+    with col1:
+        y=st.selectbox("Measurement",list(CHANNELS),index=list(CHANNELS).index(default),key=key+"Y")
+    with col2:
+        axes=["Volume","Travel","Time"]
+        x=st.selectbox("Horizontal axis",axes,index=axes.index(axis),key=key+"X")
+    xk,xs,xu=CHANNELS[x]
+    yk,ys,yu=CHANNELS[y]
+    fig=go.Figure()
+    for (name,r),color in zip(runs.items(),["#51ccff","#ffbc66","#63e3b5"]):
+        fig.add_scatter(x=r[xk]*xs,y=r[yk]*ys,name=name,
+                        mode="lines" if len(r["t"])>1 else "markers",
+                        line=dict(color=color,width=2.6),
+                        hovertemplate="%{y:.4g} "+yu+"<extra>"+name+"</extra>")
+    fig.update_layout(height=275,margin=dict(l=15,r=18,t=32,b=10),hovermode="x unified",
+                      paper_bgcolor="#0f172a",plot_bgcolor="#0c1a31",
+                      legend=dict(orientation="h",y=1.16),font_color="#d9eeff",
+                      xaxis_title=f"{x} ({xu})",yaxis_title=f"{y} ({yu})")
+    fig.update_xaxes(gridcolor="#233951")
+    fig.update_yaxes(gridcolor="#233951")
+    st.plotly_chart(fig,width="stretch",key=key+"plot")
+
+
+def tune(c,gases,key,free=False):
+    def number(label,k,lo,hi,step):
+        c[k]=st.number_input(label,lo,hi,c[k],step,key=key+k)
+
+    def choose(label,k,opts):
+        c[k]=st.selectbox(label,opts,index=opts.index(c[k]),key=key+k)
+
+    choose("Expansion","process",PATHS)
+    if c["process"]=="Polytropic":
+        c["poly_fraction"]=st.slider("Fraction of γ − 1 (%)",0,100,c["poly_fraction"],5,key=key+"n")
+    left,right=st.columns(2)
+    with left:
+        number("P₀ (kPa)","pressure",10,800,5)
+        number("V₀ (cm³)","volume",5,160,5)
+    with right:
+        number("Bore (mm)","diameter",8,50,1)
+        number("Damping (N·s/m)","damping",0.,200.,5.)
+    with st.expander("Gas & mechanical inputs"):
+        choose("Gas","gas",list(gases))
+        number("T₀ (K)","temperature",200,500,5)
+        number("Friction (N)","friction",0.,40.,.5)
+        if free:
+            number("Load (N)","load",0.,200.,1.)
+            number("Stroke (mm)","stroke",10,250,5)
+            number("Mass (kg)","mass",.2,8.,.1)
+            number("Back pressure (kPa)","external",0.,150.,1.)
+        else:
+            number("Tank (kPa)","supply",100,1200,10)
+
+
+def laboratory(baseline,gases,simulate,plots,mechanics):
+    ss=st.session_state
+    ribbon("LABORATORY","THERMODYNAMICS")
+    panel,display=st.columns([1,2.15],gap="medium")
+    with panel:
+        lesson=st.selectbox("Investigation",[*LESSONS,FREE])
+        free=lesson==FREE
+        cfg=dict(baseline,diameter=20,stroke=60,volume=40,damping=35.)
+        variant={}
+        if free:
+            cfg=ss.setdefault("bench",baseline.copy())
+            tune(cfg,gases,"bench_",True)
+            if st.button("Pin as reference",width="stretch"):
+                ss.reference=cfg.copy()
+            if "reference" in ss:
+                variant["Pinned"]=ss.reference
+            channel="Pressure"
+        else:
+            goal,q,options,correct,channel,why=LESSONS[lesson]
+            st.markdown("**01　Objective**")
+            st.write(goal)
+            st.markdown("**02　Prediction**")
+            k="trial"+lesson[:2]
+            attempt=ss.setdefault(k,0)
+            trial=k+str(attempt)
+            locked=ss.get(trial)
+            if not locked:
+                guess=st.radio(q,options,index=None,key=trial+"choice")
+                if st.button("Commit prediction",disabled=guess is None,type="primary",width="stretch"):
+                    ss[trial]=guess
+                    st.rerun()
+            else:
+                st.caption(q+"　·　"+locked)
+                st.markdown("**03　Experiment**")
+                if lesson.startswith("01"):
+                    cfg["process"]=st.selectbox("Inspect path",PATHS)
+                    cfg["stroke"]=st.slider("Common stroke (mm)",30,100,60,5)
+                    variant={p:dict(cfg,process=p) for p in PATHS if p!=cfg["process"]}
+                elif lesson.startswith("02"):
+                    variant["30 mm"]=dict(cfg,stroke=30)
+                    cfg["stroke"]=st.slider("Longer stroke (mm)",40,120,90,5)
+                elif lesson.startswith("03"):
+                    variant["15 mm bore"]=dict(cfg,diameter=15)
+                    cfg["diameter"]=st.slider("Bore (mm)",16,35,30)
+                else:
+                    variant["Isothermal"]=dict(cfg,process="Isothermal")
+                    cfg["process"]="Polytropic"
+                    cfg["poly_fraction"]=st.slider("Fraction of γ − 1 (%)",5,100,50,5)
+                if st.button("Run experiment",type="primary",width="stretch"):
+                    ss[trial+"run"]=cfg.copy()
+                if st.button("Predict again",width="stretch"):
+                    ss[k]+=1
+                    st.rerun()
+    run=simulate(cfg)
+    with display:
+        ready=free or (locked and ss.get(trial+"run")==cfg)
+        if not ready:
+            st.markdown("**Test cylinder　 /　 nitrogen in vacuum**")
+            diagram(cfg,{"kind":"antenna"},run,"READY",charged=True,lab=True)
+            st.info("Set the experimental input and run the trial." if locked else "Make a prediction to unlock the test controls.")
+            return
+        runs={cfg["process"] if not free and lesson.startswith("01") else "Trial":run}
+        runs.update({name:simulate(c) for name,c in variant.items()})
+        st.markdown("**Live test bench**" if free else "**04　Observation**")
+        diagram(cfg,{"kind":"antenna"},run,run["status"].upper(),charged=True,replay=True,lab=True)
+        st.caption(f'{cfg["gas"]}　·　n = {run["n"]:.3f}　·　{cfg["pressure"]} kPa　·　{cfg["temperature"]} K　·　{cfg["volume"]} cm³　·　{cfg["stroke"]} mm stroke')
+        st.dataframe([{"Run":name,"n":round(r["n"],3),"Final P (kPa)":round(r["P"][-1]/1000,2),
+                       "Final T (K)":round(r["T"][-1],2),"Final V (cm³)":round(r["V"][-1]*1e6,2),
+                       "Start (N)":round(r["Fgas"][0],2),"Work (J)":round(r["Wb"][-1],3),
+                       "Q (J)":round(r["Q"][-1],3)} for name,r in runs.items()],hide_index=True)
+        if not free:
+            st.markdown("**05　Explanation**")
+            (st.success if locked==correct else st.info)(("Prediction confirmed. " if locked==correct else f"Your prediction was {locked}. The result was {correct}. ")+why)
+        overlay(runs,channel,lesson,"Travel" if lesson.startswith("03") else "Volume")
+    with st.expander("First law, energy balance & numerical verification"):
+        st.latex(r"Q=\Delta U+W_b,\quad W_b=\int P\,dV,\quad W_{load}=F_L x")
+        fine=simulate(cfg,refinement=2)
+        st.write(f'Heat {run["Q"][-1]:.4f} J　·　ΔU {run["dU"][-1]:.4f} J　·　Boundary work {run["Wb"][-1]:.4f} J　·　Load work {run["Wload"][-1]:.4f} J')
+        st.write(f'Mechanical residual {run["residual"][-1]:.3g} J. Halving the time step changes peak speed by {abs(fine["peak_velocity"]-run["peak_velocity"]):.4g} m/s.')
+        st.plotly_chart(plots(run),width="stretch")
+        st.plotly_chart(mechanics(run),width="stretch")
+
+
+def assessment(c,m,simulate,evaluate):
+    r=simulate(c)
+    checks=evaluate(c,r,m)
+    reserve=c["supply"]-c["pressure"]*(1+c["volume"]/100)
+    checks.append(("Tank headroom",reserve>=0,f"{reserve:.1f} kPa","≥ 0 kPa",f"{reserve:+.1f} kPa"))
+    return r,checks,r["status"]=="Completed" and all(row[1] for row in checks)
+
+
+def advice(c,m,r,checks):
+    failed=[name for name,ok,*_ in checks if not ok]
+    tips=[]
+    if "Tank headroom" in failed:
+        tips.append("Raise tank pressure or reduce the charge before testing.")
+    if c["pressure"]>m["pmax"] or c["volume"]>m["vmax"]:
+        tips.append("Reduce the setpoint or chamber size to clear packaging and pressure limits.")
+    if r["initial_margin"]<=0:
+        tips.append("Increase bore or pressure to overcome static resistance.")
+    elif r["status"]!="Completed":
+        tips.append("Increase chamber volume to retain late-stroke thrust. Check the time limit if damping is high.")
+    if r["peak_velocity"]>m["peakmax"] or (r["status"]=="Completed" and r["v"][-1]>m["speedmax"]):
+        tips.append("Add damping or lower pressure to protect the latch.")
+    if r["t"][-1]>m["timemax"]:
+        tips.append("Reduce damping or raise thrust to finish sooner.")
+    return " ".join(tips) or "All limits met. Test a smaller charge and check speed and arrival margins."
+
+
+def search(c,m,simulate,evaluate,goal):
+    # Small deterministic grid. Hold all hardware except the damper fixed.
+    results=[]
+    for p in sorted({max(10,min(m["pmax"],c["pressure"]+offset)) for offset in (-60,-30,-15,0,15,30)}):
+        if c["supply"]<p*(1+c["volume"]/100):
+            continue
+        for damping in sorted({c["damping"],20.,40.,60.,80.,100.,130.,160.}):
+            option=dict(c,pressure=p,damping=damping)
+            r,_,ok=assessment(option,m,simulate,evaluate)
+            if ok:
+                results.append((r["gas_mass"],r["t"][-1],option))
+    if results:
+        return min(results,key=lambda pair:pair[:2] if goal=="Least gas" else (pair[1],pair[0]))[2]
+
+
+def review(missions,baseline,gases,simulate,evaluate):
+    ss=st.session_state
+    ribbon("DESIGN REVIEW","ACTUATOR TRADE STUDY")
+    left,right=st.columns([1,2.25],gap="medium")
+    with left:
+        flight=ss.get("flight_design")
+        if flight:
+            if st.button("Import flight design into A",width="stretch"):
+                target,c=flight
+                ss["review_target"]=target
+                ss.pending_import=c.copy()
+                ss.study_version=ss.get("study_version",0)+1
+            st.caption("Available · "+flight[0])
+        else:
+            st.caption("Begin a Mission Control design to make it available here.")
+        target=st.selectbox("Requirements",list(missions),key="review_target")
+        m=missions[target]
+        ref={**baseline,**m["reference"],**{k:m[k] for k in ("mass","stroke","load")},"supply":600}
+        pair=ss.setdefault("pair"+target,[dict(ref,damping=15.),ref.copy()])
+        ss.setdefault("study_version",0)
+        if "pending_import" in ss:
+            pair[0]=ss.pop("pending_import")
+        name=st.segmented_control("Edit candidate",["A","B"],default="A",required=True)
+        i=int(name=="B")
+        c=pair[i]
+        tune(c,gases,f"study_{target}_{name}_{ss.study_version}")
+        a,b=st.columns(2)
+        if a.button("Copy to "+("A" if i else "B"),width="stretch"):
+            pair[1-i]=c.copy()
+            ss.study_version+=1
+            st.rerun()
+        if b.button("Restore "+name,width="stretch"):
+            pair[i]=ref.copy()
+            ss.study_version+=1
+            st.rerun()
+        with st.expander("Optimize "+name):
+            goal=st.radio("Search objective",["Least gas","Fastest deployment"])
+            st.caption("Try up to 48 nearby pressure and damping pairs. Other inputs stay fixed. Only qualified trials are eligible. This is a local search.")
+            if st.button("Search feasible designs",type="primary"):
+                best=search(c,m,simulate,evaluate,goal)
+                ss.suggestion=(target,name,c.copy(),goal,best)
+            result=ss.get("suggestion")
+            if result and result[:4]==(target,name,c,goal):
+                best=result[-1]
+                if best:
+                    st.write(f'{best["pressure"]} kPa · {best["damping"]:g} N·s/m')
+                    if st.button("Apply to "+name):
+                        pair[i]=best
+                        ss.study_version+=1
+                        del ss.suggestion
+                        st.rerun()
+                else:
+                    st.warning("No feasible point sampled. Try changing bore or chamber volume.")
+    with right:
+        st.markdown(f'**{target.split(" | ")[1]}**　 /　 {m["mass"]} kg　 ·　 {m["load"]} N　 ·　 {m["stroke"]} mm')
+        values=[assessment(c,m,simulate,evaluate) for c in pair]
+        runs={}
+        for col,letter,c,(r,rows,ok) in zip(st.columns(2),"AB",pair,values):
+            runs[letter]=r
+            with col:
+                status="QUALIFIED" if ok else "HOLD · "+str(sum(not row[1] for row in rows))+" unmet"
+                color="#52dfb7" if ok else "#ffb765"
+                st.markdown(f'<div style="padding:12px;border:1px solid #305276;border-top:3px solid {color};background:#12253f;border-radius:8px"><b style="color:{color}">{letter}　/　{status}</b><br>{c["gas"]} · {c["process"]} · n {r["n"]:.2f}<br>{c["pressure"]} kPa · {c["volume"]} cm³ · Ø {c["diameter"]} mm<br>{c["damping"]:g} N·s/m · {r["gas_mass"]*1e6:.1f} mg</div>',unsafe_allow_html=True)
+        table=[]
+        for a,b in zip(values[0][1],values[1][1]):
+            if a[0] in ("Minimum moving mass","Minimum load resistance"):
+                continue
+            limit=("≥ " if a[0].startswith("Minimum") else "" if a[0]=="Tank headroom" else "≤ ")+a[3]
+            table.append({"Requirement":a[0].replace("Maximum ","").replace("Minimum ","").capitalize(),"Limit":limit,
+                          **{letter:("✓ " if row[1] else "✕ ")+row[2] for letter,row in zip("AB",(a,b))}})
+        st.dataframe(table,hide_index=True,width="stretch")
+        if all(v[2] for v in values):
+            delta=(runs["B"]["gas_mass"]-runs["A"]["gas_mass"])*1e6
+            dt=runs["B"]["t"][-1]-runs["A"]["t"][-1]
+            st.success(f'Both qualify. B relative to A　·　{delta:+.1f} mg gas　·　{dt:+.3f} s deployment time.')
+        else:
+            for letter,c,(r,rows,ok) in zip("AB",pair,values):
+                if not ok:
+                    st.warning(letter+"　·　"+advice(c,m,r,rows))
+        st.caption("Fixed load and moving mass. A supply hold means the plotted isolated charge is hypothetical.")
+        overlay(runs,"Velocity","review","Time")
+        with st.expander("Energy, inputs & margins"):
+            st.dataframe([{"Candidate":letter,"Boundary (J)":round(r["Wb"][-1],4),
+                           "Load (J)":round(r["Wload"][-1],4),"Dissipated (J)":round(r["Wd"][-1]+r["Wfriction"][-1],4),
+                           "Efficiency (%)":r["efficiency"],"Breakaway (N)":round(r["initial_margin"],3)}
+                          for letter,r in runs.items()],hide_index=True)
+            st.dataframe([{"Requirement":a[0],"A margin":a[4],"B margin":b[4]} for a,b in zip(values[0][1],values[1][1])],hide_index=True)
+            st.dataframe([dict(Candidate=k,**v) for k,v in zip("AB",pair)],hide_index=True)
+

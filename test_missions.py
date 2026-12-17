@@ -58,7 +58,7 @@ def run():
             assert app.session_state["history"][-1]["Score"]==0
         press("Reset to briefing")
         assert app.session_state["operation"]==0
-    for station in ("Laboratory","Design review","Mission Control"):
+    for station in ("Laboratory","Design Review","Mission Control"):
         app.segmented_control[0].set_value(station).run()
         check()
     print("All mission checks passed")

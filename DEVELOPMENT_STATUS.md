@@ -19,3 +19,13 @@ Implemented the finite-tank inventory check, component inspector, five mission p
 
 ## Next
 Verify the deployed branch at laptop and phone widths. Review equivalent linkage loads before adding angle-dependent mechanisms. No transient charging model, real vehicle data or persistence across browser sessions. Original direct assessment remains in Design review.
+
+## Stage 2 · 17 December 2026
+
+Based on mission-control-redesign 9dc0ffd. The Stage 1 Git commit preserves the previous interfaces. The original closed-charge solver, RK4 events and mission checks remain in app.py. The old workstation pages have been replaced.
+
+- Mission Control now has independent vehicle and circuit viewports, a shared sample clock, moving joints, a larger dish, paired array drives and a telescoping instrument boom. Fixed frame heights avoid intrinsic iframe growth. Removed the extra institutional header.
+- Laboratory now has four guided trials, explicit predictions, measured observations, comparison plots, selectable axes, a pin-able reference and a time-step verification panel.
+- Design Review keeps two independently editable candidates per mission, imports the latest flight configuration, displays margins and runs an optional constrained grid search. Search does not guarantee a global optimum.
+- Local Python 3.12 / Streamlit 1.68 tests passed for all three missions, failure and reset cases, all four lab trials, reference pinning, import, candidate isolation, optimization and analytic pressure, temperature, force and work across the three processes. JavaScript passed node --check.
+- Remaining checks at commit time include live Cloud rendering and phone-width usability. Joint geometry is illustrative. There is no variable mechanical advantage, time-dependent filling or multi-session storage.
