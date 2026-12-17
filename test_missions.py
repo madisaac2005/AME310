@@ -29,6 +29,7 @@ def run():
         return data["frames"]
 
     check()
+    press("Mission Control")
     for i,damping in enumerate([40.,80.,100.]):
         app.selectbox[0].select_index(i).run()
         press("Begin design →")
@@ -58,6 +59,7 @@ def run():
             assert app.session_state["history"][-1]["Score"]==0
         press("Reset to briefing")
         assert app.session_state["operation"]==0
+    assert len(app.session_state["bests"])==3
     for station in ("Laboratory","Design Review","Mission Control"):
         app.segmented_control[0].set_value(station).run()
         check()

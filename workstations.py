@@ -32,7 +32,7 @@ LESSONS = {
         "As n increases, what happens to gas work?", ["Increases", "Decreases", "Unchanged"], "Decreases", "Pressure",
         "A higher exponent gives a faster pressure drop for V > V₀. The reduced area under the curve is less boundary work. Only part of that work reaches the load."),
 }
-FREE = "Free experimentation"
+FREE = "Free Exploration"
 
 
 def ribbon(title, detail):
@@ -93,12 +93,72 @@ def tune(c,gases,key,free=False):
             number("Tank (kPa)","supply",100,1200,10)
 
 
+def pressure_load(baseline,simulate):
+    ss=st.session_state
+    panel,display=st.columns([1,3.2],gap="medium")
+    with panel:
+        st.markdown("#### Pressure vs. Load")
+        st.caption("Find the lowest starting pressure that completes the stroke.")
+        c=ss.setdefault("load_case",dict(baseline,pressure=150,diameter=20,load=20.,damping=10.))
+        def adjust(label,k,lo,hi,step):
+            c[k]=st.slider(label,lo,hi,c[k],step,key="load_"+k)
+        adjust("Initial pressure (kPa abs)","pressure",10,500,5)
+        adjust("Mechanical load (N)","load",0.,150.,1.)
+        adjust("Piston bore (mm)","diameter",10,45,1)
+        adjust("Stroke (mm)","stroke",20,200,5)
+        with st.expander("Chamber & resistance"):
+            adjust("Initial volume (cm³)","volume",10,100,5)
+            adjust("Friction (N)","friction",0.,20.,.5)
+            adjust("Damping (N·s/m)","damping",0.,100.,5.)
+            adjust("Back pressure (kPa abs)","external",0.,120.,5.)
+        r=simulate(c)
+        area=r["area"]
+        threshold=c["external"]+(c["load"]+c["friction"])/(area*1000)
+        st.markdown(f'**Breakaway threshold**　{threshold:.2f} kPa abs')
+        st.caption(f'Area {area*1e6:.1f} mm² · Initial margin {r["initial_margin"]:+.2f} N. Pressure must exceed the threshold to start.')
+    with display:
+        status=r["status"]
+        state={"Completed":"FULL STROKE","Failed to start":"NO START","Stalled":"PARTIAL · STALLED"}.get(status,"PARTIAL · TIME LIMIT")
+        diagram(c,{"kind":"boom"},r,state,charged=True,replay=True,lab=True,warning=status!="Completed")
+        if status=="Failed to start":
+            tip="The gas cannot overcome the load and friction. Increase pressure or bore, or reduce the opposing force."
+        elif status=="Stalled":
+            tip="Pressure fell as the gas expanded. The piston used up its kinetic energy before completing the stroke. Try a larger initial chamber."
+        elif status=="Time limit reached":
+            tip="The piston did not finish in eight seconds. Check late-stroke thrust and damping. A timeout alone does not prove a permanent stall."
+        else:
+            tip="Full travel. Try reducing pressure until the piston stops short. Momentum can carry it forward even when resistance exceeds thrust."
+        st.write(f'**{state}　·　{r["progress"]:.1f}%**　{tip}')
+        fig=go.Figure()
+        for name,k,color in [("Available gas force","Fgas","#54e2ff"),("Resistance","Fres","#ffb65e")]:
+            fig.add_scatter(x=r["x"]*1000,y=r[k],name=name,line=dict(color=color,width=3),
+                            mode="lines" if len(r["x"])>1 else "markers",marker_size=10)
+        fig.update_layout(height=235,margin=dict(t=28,l=8,b=5,r=15),legend=dict(orientation="h",y=1.25),
+                          hovermode="x unified",paper_bgcolor="#0f172a",plot_bgcolor="#0b1a30",
+                          xaxis_title="Piston travel (mm)",yaxis_title="Force (N)",font_color="#def3ff")
+        fig.update_xaxes(range=[-c["stroke"]*.01,c["stroke"]],gridcolor="#233951")
+        fig.update_yaxes(gridcolor="#233951",rangemode="tozero")
+        st.plotly_chart(fig,width="stretch")
+        with st.expander("Why starting pressure differs from full-stroke pressure"):
+            st.latex(r"F_g=(P-P_{ext})A,\quad F_r=F_L+F_f+cv,\quad P_{start}>P_{ext}+\frac{F_L+F_f}{A}")
+            st.write("Pressure is force per area. Multiply the pressure difference in pascals by area in m² to obtain newtons. At rest the resistance curve shows the breakaway demand. During travel it includes damping. This nitrogen charge expands isentropically, so increasing swept volume reduces thrust.")
+
+
+
+
 def laboratory(baseline,gases,simulate,plots,mechanics):
     ss=st.session_state
     ribbon("LABORATORY","THERMODYNAMICS")
-    panel,display=st.columns([1,2.15],gap="medium")
+    modes=["Guided Experiments","Pressure vs. Load",FREE]
+    mode=st.segmented_control("Lab mode",modes,default=ss.get("last_lab",modes[0]),required=True,
+                              key="lab_mode3",label_visibility="collapsed",width="stretch")
+    ss.last_lab=mode
+    if mode=="Pressure vs. Load":
+        pressure_load(baseline,simulate)
+        return
+    panel,display=st.columns([1,3.15],gap="medium")
     with panel:
-        lesson=st.selectbox("Investigation",[*LESSONS,FREE])
+        lesson=FREE if mode==FREE else st.selectbox("Investigation",list(LESSONS))
         free=lesson==FREE
         cfg=dict(baseline,diameter=20,stroke=60,volume=40,damping=35.)
         variant={}
@@ -220,7 +280,7 @@ def search(c,m,simulate,evaluate,goal):
 def review(missions,baseline,gases,simulate,evaluate):
     ss=st.session_state
     ribbon("DESIGN REVIEW","ACTUATOR TRADE STUDY")
-    left,right=st.columns([1,2.25],gap="medium")
+    left,right=st.columns([1,3.05],gap="medium")
     with left:
         flight=ss.get("flight_design")
         if flight:

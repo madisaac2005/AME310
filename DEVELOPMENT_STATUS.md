@@ -37,3 +37,15 @@ Verified https://ame310-redesign.streamlit.app/ on the redesign deployment. Clou
 - Ran the antenna assignment through all five phases. At 40 N·s/m, arming required the prediction, the antenna reached 75°, and the result was 96/100 with full travel.
 - Imported that configuration into candidate A. Both reference and imported designs qualified at 80.9 mg. Ran Expansion paths through the observation and explanation. Returning to Mission Control retained the debrief and resetting returned to briefing.
 - Reviewed the desktop split view and 390 px briefing. Adjusted the split selector to track iframe resizes, then reran both local test suites and the JavaScript syntax check. Narrow screens stack the controls and displays. Full phone gameplay and live solar and boom walkthroughs remain untested.
+
+## Stage 3 · 17 December 2026
+
+Base ffdcd15 on mission-control-redesign. Home uses native keyboard-accessible buttons with embedded vector artwork. Navigation retains flight and review state. The simulation now takes about 76% of desktop width and 80% during deployment. Session bests are awarded only to qualified runs at debrief.
+
+The SVG player adds interpolated playback, a separate simulated clock, selectable rates, reduced-motion support, synchronized force arrows, illustrated charge pulse, orbit motion and limit indications. Numerical decisions use the original full-resolution trajectory. The arrows use the same scale per run. The preparation sequence remains state-based, with no simulated flow rate.
+
+Free Exploration and Pressure vs. Load are direct lab modes. The latter distinguishes absolute pressure from force, reports the strict breakaway threshold, and plots the two force histories. Version checks refresh stale Stage 2 imports on Cloud.
+
+Local checks passed for all three reference missions, qualifying score retention, no-start, partial stroke, reset, all four guided lessons, free bench, trade study, import, optimizer, Home navigation and analytic pressure, temperature, thrust and work. Verified 5, 35 and 100 N load outcomes at the default pressure and geometry. JavaScript passed node --check. No dependency changes.
+
+Outstanding at initial commit: Cloud desktop walkthrough and layout inspection. Progress is limited to the active session and a full reload may reset it.

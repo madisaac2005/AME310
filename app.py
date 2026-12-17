@@ -35,7 +35,19 @@ st.markdown("""
     .block-container {
         padding-top: 3.5rem;
         padding-bottom: 2rem;
-        max-width: 1440px;
+        max-width: 2100px;
+        padding-inline: clamp(16px, 2.7vw, 64px);
+    }
+    [data-testid="stVerticalBlock"] {gap:.7rem}
+    [data-testid="stSlider"] {padding-bottom:0}
+    button:focus-visible {outline:3px solid #8ceaff!important;outline-offset:2px}
+    @keyframes qualify {from{opacity:.55;transform:translateY(5px)}to{opacity:1;transform:none}}
+    @media(prefers-reduced-motion:no-preference){
+        [data-testid="stAlert"]{animation:qualify .34s ease-out}
+    }
+    @media(max-width:1000px){
+        [data-testid="stColumn"]{min-width:0}
+    
     }
     [data-testid="stMetric"] {
         background: #162642;
@@ -673,18 +685,38 @@ def evaluate_mission(cfg, r, mission):
     ]
 
 
+from home import home, STATIONS
+
+if st.session_state.setdefault("station","Home")=="Home":
+    st.session_state.pop("station_nav",None)
+    home(APP_TITLE)
+    st.stop()
+
+# Cloud may retain the previous imported modules after a branch update.
+# Refresh only when the loaded module predates this UI protocol.
+from importlib import reload
+import mission_control
+if getattr(mission_control, "PLAYER_VERSION", 0) < 3:
+    reload(mission_control)
 from mission_control import console
 
-brand, navigation = st.columns([1.2, 1],vertical_alignment="center")
+brand, navigation = st.columns([1, 1],vertical_alignment="center")
 with brand:
     st.subheader(APP_TITLE)
+def change_station():
+    st.session_state.station=st.session_state.station_nav
+
 with navigation:
-    station = st.segmented_control("Workstation", ["Mission Control", "Laboratory", "Design Review"],
-                                   label_visibility="collapsed", default="Mission Control", selection_mode="single", required=True)
+    station = st.segmented_control("Workstation", STATIONS,
+                                   label_visibility="collapsed", default=st.session_state.station,
+                                   selection_mode="single", required=True, key="station_nav",on_change=change_station)
 if station == "Mission Control":
     console(MISSIONS, BASELINE, GASES, simulate, evaluate_mission, thermodynamic_plots)
     st.caption("AME 310   /   Educational simulation   ·   Hypothetical mission limits")
     st.stop()
+import workstations
+if not hasattr(workstations, "pressure_load"):
+    reload(workstations)
 if station == "Laboratory":
     from workstations import laboratory
     laboratory(BASELINE,GASES,simulate,thermodynamic_plots,mechanical_plots)

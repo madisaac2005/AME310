@@ -20,6 +20,7 @@ def run():
         doc=app.get("iframe")[0].proto.srcdoc
         return json.loads(doc.split("const d=")[1].split(", el=")[0])
 
+    click("Mission Control")
     click("Begin design →")
     app.slider[0].set_value(195).run()
     visit("Design Review")
@@ -46,10 +47,21 @@ def run():
         data=samples()
         assert data["lab"] and len(data["frames"])>1
         print("Lesson",i+1,"passed")
-    app.selectbox[0].select_index(4).run()
+    app.segmented_control[1].set_value("Pressure vs. Load").run()
+    assert not app.exception
+    app.slider[1].set_value(100.).run()
+    assert samples()["status"]=="Failed to start"
+    app.slider[1].set_value(5.).run()
+    assert samples()["status"]=="Completed"
+    app.slider[1].set_value(35.).run()
+    partial=samples()
+    assert partial["status"]=="Stalled" and 0<partial["frames"][-1][1]<100
+    for row,resist in zip(partial["frames"],partial["resistance"]):
+        assert abs(resist-(35+2+10*row[4]))<1e-7
+    app.segmented_control[1].set_value("Free Exploration").run()
     click("Pin as reference")
     for path,n in [("Isothermal",1.),("Polytropic",1.2),("Isentropic",1.4)]:
-        app.selectbox[1].set_value(path).run()
+        app.selectbox[0].set_value(path).run()
         assert not app.exception
         d=samples()
         for t,x,p,T,v,F,W,V in d["frames"]:
@@ -60,6 +72,11 @@ def run():
             assert math.isclose(T,d["temperature"]*ratio**(1-n),abs_tol=1e-8)
             assert math.isclose(W,work,abs_tol=1e-8)
             assert math.isclose(F,(p-d["external"])*1000*math.pi*(d["diameter"]*.001)**2/4,abs_tol=1e-8)
+    visit("Home")
+    click("Design Review")
+    visit("Home")
+    click("Thermodynamics Laboratory")
+    assert app.segmented_control[1].value=="Free Exploration"
     print("Import, optimization, free lab and analytic checks passed")
 
 

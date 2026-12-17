@@ -5,6 +5,7 @@ from pathlib import Path
 import numpy as np
 import streamlit as st
 
+PLAYER_VERSION = 3
 PHASES = ("Briefing", "Design", "Preflight", "Deployment", "Debrief")
 
 
@@ -58,6 +59,9 @@ def report(c,m,r,checks,plots):
                   **{"Bore (mm)":c["diameter"],"V₀ (cm³)":c["volume"],"Damping":c["damping"],
                      "Travel (%)":round(r["progress"],1),"Work (J)":round(r["Wb"][-1],3)})
     if ss.get("logged")!=ss.revision:
+        if passed and score > ss.bests.get(ss.target,0):
+            ss.bests[ss.target]=score
+            st.toast(f"Session best · {ss.target.split(' | ')[1]} · {score}/100",icon=":material/check_circle:")
         ss.history.append(result)
         ss.logged=ss.revision
     (st.success if passed else st.error)(f'{result["Outcome"]}  ·  {score}/100  ·  {r["progress"]:.1f}% travel')
@@ -88,6 +92,7 @@ def report(c,m,r,checks,plots):
 
 def console(missions, baseline, gases, simulate, evaluate, plots):
     ss=st.session_state
+    ss.setdefault("bests",{})
     ss.setdefault("phase",0)
     ss.setdefault("revision",0)
     ss.setdefault("operation",0)
@@ -98,13 +103,15 @@ def console(missions, baseline, gases, simulate, evaluate, plots):
         color="#53d8ff" if phase==i else "#5ee8b6" if phase>i else "#94aaca"
         rail.append(f'<div style="flex:1;border-top:2px solid {color};color:{color};padding:8px 0;font:600 clamp(10px,1vw,14px) monospace">0{i+1} / {label.upper()}</div>')
     st.markdown('<div style="display:flex;gap:10px;flex-wrap:wrap">'+"".join(rail)+'</div>',unsafe_allow_html=True)
-    left,right=st.columns([1,2.45],gap="medium")
+    left,right=st.columns([1,4] if phase==3 else [1,3.15],gap="medium")
     with left:
         if phase==0:
             ss.target=st.selectbox("Flight assignment",list(missions),index=list(missions).index(ss.target))
         else:
             st.markdown("#### "+ss.target.split(" | ")[1])
         m=missions[ss.target]
+        if ss.target in ss.bests:
+            st.caption(f"Prior qualification　·　Best {ss.bests[ss.target]}/100")
         if phase==0:
             ss.initial={**baseline,**m["reference"],**{k:m[k] for k in ("load","stroke","mass")},"supply":600}
             # Start with an underdamped or undersized system for diagnosis.
@@ -156,10 +163,12 @@ def console(missions, baseline, gases, simulate, evaluate, plots):
                 st.write("Latch armed. Release to run the isolated expansion.")
                 action("Release latch",3,4)
             else:
-                st.write("Inspect the calculated trajectory. Playback is slowed for short deployments.")
+                st.write("Inspect the trajectory or replay at real speed. Sim shows elapsed physical time.")
                 if len(r["t"])==1:
                     st.error("Failed to start · no motion to replay")
                 action("Review debrief →",4,4)
+                if not all(row[1] for row in checks):
+                    action("Adjust and retry",1,primary=False)
         if phase==4:
             action("Refine design",1)
             st.caption("This configuration is available in Design Review.")
@@ -176,6 +185,10 @@ def console(missions, baseline, gases, simulate, evaluate, plots):
                "SEALED" if phase==2 else "ARMED" if op==3 else "REVIEW REQUIRED" if problem else "QUALIFIED")
         st.markdown(f'**{m["stroke"]} mm stroke**　 /　 {m["load"]} N load　 /　 {m["mass"]} kg moving mass')
         diagram(c,m,r,label,op in (1,2),op>=2,replay,problem)
+        if replay and problem:
+            failed=[f"{name.replace('Maximum ','').replace('Minimum ','')} {actual} (limit {limit})"
+                    for name,ok,actual,limit,_ in checks if not ok and actual!="Unavailable"]
+            st.warning("Not qualified　·　"+"　/　".join(failed))
         if phase in (1,2):
             st.write(f'**Breakaway margin {r["initial_margin"]:+.2f} N**　 ·　 Charge {r["gas_mass"]*1e6:.1f} mg　 ·　 Supply margin {reserve:+.1f} kPa')
             if phase==1 and faults:
@@ -197,9 +210,11 @@ def diagram(c, m, r, mode, opened=False, charged=False, replay=False, warning=Fa
     frames = np.column_stack([r[k][idx]*scale for k,scale in zip(
         ("t","x","P","T","v","Fgas","Wb","V"), (1,1000,.001,1,1,1,1,1e6))])
     data = dict(c, kind=m["kind"], frames=frames.tolist(), mode=mode,
-                open=opened, charged=charged, warning=warning, auto=replay, lab=lab,
+                open=opened, charged=charged, warning=warning, auto=replay, lab=lab, status=r["status"], replay=replay,
+                peak=m.get("peakmax"),arrival=m.get("speedmax"),deadline=m.get("timemax"),
+                resistance=r["Fres"][idx].tolist(),
                 tank=round(c.get("supply",600)-(c["pressure"]*c["volume"]/100 if charged else 0),1))
     template = Path(__file__).with_name("station.html").read_text(encoding="utf8")
-    st.iframe(template.replace("__DATA__", json.dumps(data,allow_nan=False)), height=(395 if replay else 275) if lab else (455 if replay else 337),
+    st.iframe(template.replace("__DATA__", json.dumps(data,allow_nan=False)), height=(470 if replay else 320) if lab else (538 if replay else 440),
               alt="Interactive pneumatic circuit and deployment telemetry")
 
