@@ -1,30 +1,43 @@
-# AME 310 Aerospace Actuation & Thermodynamics Lab
+# Aero Actuation & TD Lab | AME 310
 
-An interactive Streamlit lab that models how compressed gas drives a piston to deploy a spacecraft mechanism. Use the simulation to explore how pressure, temperature, actuator geometry, and mechanical resistance affect deployment.
+Design a stored-gas actuator for a spacecraft, prepare the pneumatic circuit and release the latch. The same trajectory drives the rod, payload, pressure–volume marker and instruments.
 
-## Run locally
+## Run
 
-Open a terminal in the `SatelliteDeployment` folder. With Python 3.12 installed, run these commands in PowerShell:
+Use Python 3.12 in the repository root.
 
-```powershell
-py -3.12 -m pip install -r requirements.txt
-py -3.12 -m streamlit run app.py
+```sh
+python -m pip install -r requirements.txt
+python -m streamlit run app.py
+python test_missions.py
 ```
 
-If the app does not open automatically, open the **Local URL** shown in the terminal. Press **Ctrl+C** in the terminal to stop the app.
+For a separate Streamlit Community Cloud preview, choose madisaac2005/AME310, branch mission-control-redesign, entry point app.py and Python 3.12. Keep the original deployment on its existing branch.
 
-## Explore the lab
+## First flight
 
-- **Thermodynamics & Physics Laboratory** — Choose a guided experiment or use **Free exploration** to vary the design parameters. Try changing only the piston diameter, then compare deployment completion, peak velocity, and gas expansion work.
-- **Aerospace Engineering Challenge** — Select a mission, review its requirements, and adjust the design. Check the mission results to see whether the design meets the deployment, velocity, timing, and packaging limits.
-- **Deployment visualization** — Use **Play**, **Pause**, **Reset**, or the time slider to inspect the piston and spacecraft mechanism at different points in the simulation. The schematic bore height changes with the selected piston diameter.
+1. Choose the antenna. Inspect the tank and valves directly in the diagram.
+2. Begin design. Check breakaway force, charge inventory and supply margin. Damping trades speed against deployment time. Expand Gas, supply & friction to change gas or process.
+3. Review preflight. Clear hard limits, open V1, pulse V2 and close V1. Predict which expansion delivers more work.
+4. Arm and release. Pause or scrub the calculated path. The clock shows physical time even during slowed playback.
+5. Review the debrief. Compare useful work with gas work, then refine the design. Reset to briefing starts a fresh assignment. Attempts are session-local.
 
-The analysis tabs cover thermodynamics, dynamics, energy conservation, design comparison, and model verification. The engineering interpretation connects the calculated results to the design choices.
+Laboratory retains guided investigations, actuator comparison and free exploration. Design review provides direct access to the original mission assessment, plots, energy checks and design comparison.
 
-## Project files
+## Model scope
 
-- `app.py` — Streamlit interface, physics model, animation, and mission evaluation.
-- `requirements.txt` — Python packages needed to run the app.
-- `.streamlit/config.toml` — Navy and blue theme settings.
+The mission circuit has no compressor. An ideal regulator charges an evacuated, latched chamber from a rigid 100 cm³ reservoir. Both start and finish the preparation step at the selected gas temperature. For the combined fixed gas inventory, no external boundary moves and total internal energy is unchanged. Ideal-gas mass conservation gives a tank pressure drop of P₀V₀/Vtank. The remaining tank pressure must reach the setpoint. No filling transient, valve flow, plumbing losses or dead volumes are predicted.
 
-*Educational simulation. Mission requirements are hypothetical and the actuator drawing is schematic.*
+The isolated cylinder uses the original ideal-gas model with absolute pressures, constant specific heats and V = V₀ + Ax. PVⁿ is constant. The thermal path sets n to 1, γ or an interpolated value. Q = ΔU + boundary work. Forward RK4 dynamics include vacuum back pressure, payload resistance, friction and viscous damping. Useful work is load times travel. The solver stops at the stroke limit, stall or eight seconds. A timeout does not prove permanent stall.
+
+Antenna rotation (75°), array opening (90°) and boom extension (180 mm) follow normalized rod travel with constant equivalent loads and moving masses. These are ideal kinematic mappings. No hinge dynamics, structural impacts or latch rebound are resolved. All limits are hypothetical. Qualified runs earn 70 points plus up to 30 for unused P₀V₀ allowance relative to the product of chamber limits. This proxy measures pressure–volume allocation, not efficiency. Failed runs earn zero.
+
+## Files
+
+- app.py contains the solver, legacy lab and workstation routing.
+- mission_control.py manages operations, state, preparation checks and debrief.
+- station.html draws the interactive SVG schematic and calculated samples in a Streamlit iframe.
+- test_missions.py runs simulated Streamlit interactions.
+- DEVELOPMENT_STATUS.md records checks and remaining work.
+
+Educational simulation only.

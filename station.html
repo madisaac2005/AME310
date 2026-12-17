@@ -1,0 +1,121 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#09152a;color:#e8f4ff;font:14px system-ui;border:1px solid #294564;border-radius:14px;overflow:hidden}
+header,footer,nav{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 16px}
+header{font:bold 12px monospace;letter-spacing:1.3px;border-bottom:1px solid #284361;color:#75daff}
+svg{display:block;width:100%;max-height:290px;background:radial-gradient(ellipse at 80% 50%,#102745,transparent 50%)}
+text{fill:#cae2fb;font:15px system-ui;text-anchor:middle}.value{fill:#66deff;font:bold 15px monospace}
+g[data]{cursor:pointer;outline:none}g[data]:is(:hover,:focus) text{fill:#fff;text-decoration:underline}
+footer{color:#c5d9f1;min-height:54px;justify-content:flex-start;border-top:1px solid #253d57}
+section{display:flex;flex-wrap:wrap;background:#11233c;padding:10px}
+section div{flex:1 0 100px;padding-left:10px;color:#a5bfdc;font-size:12px}
+b{display:block;color:#eff9ff;font:600 17px monospace;margin-top:4px}
+button{background:#1e486a;border:1px solid #4387aa;border-radius:7px;padding:7px 11px;color:white;cursor:pointer}
+input{flex:1;min-width:40px;accent-color:#54cff9}
+@media(max-width:550px){header,footer,nav{padding:8px;font-size:12px}section div{padding-bottom:5px}b{font-size:14px}svg{min-width:730px}.diagram{overflow:auto}}
+</style>
+<header><span>GAS SYSTEM &nbsp; / &nbsp; <span id="gas"></span></span><span id="mode"></span></header>
+<div class="diagram"><svg viewBox="0 0 1020 286" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<pattern id="grid" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#26415c"/></pattern>
+<pattern id="cells" width="14" height="12" patternUnits="userSpaceOnUse"><rect width="13" height="11" fill="#2064b1" stroke="#64bbfc" stroke-width=".6"/></pattern>
+<linearGradient id="metal" x2="0" y2="1"><stop stop-color="#5d7896"/><stop offset=".32" stop-color="#d0e2ee"/><stop offset=".6" stop-color="#799bb6"/><stop offset="1" stop-color="#344967"/></linearGradient>
+</defs>
+<rect width="1020" height="286" fill="url(#grid)"/>
+<path d="M129 145H441" stroke="#445a77" stroke-width="10"/>
+<path id="pipe" d="M129 145H181" stroke="#51d8ff" stroke-width="5"/>
+<g data="R1 · Finite stored gas. The tank supplies one charge and is isolated before motion. No onboard compressor.">
+<rect x="22" y="105" width="118" height="80" rx="38" fill="url(#metal)"/>
+<rect x="30" y="113" width="102" height="64" rx="32" fill="#12395b"/>
+<path d="M52 106v78M110 106v78" stroke="#7196af" stroke-width="4"/>
+<text x="81" y="80">R1 · Tank</text><text class="value" x="81" y="150" id="tank"/><text x="81" y="210">100 cm³</text></g>
+<g data="V1 · Isolation valve. Open to enable supply. Close after charging to disconnect the reservoir.">
+<path id="iso" d="M162 131l38 28v-28l-38 28Z" stroke="#abcee7" stroke-width="2"/>
+<text x="181" y="108">V1</text><text x="181" y="184" id="v1"/></g>
+<g data="PR · Ideal pressure regulator. The setpoint defines the initial absolute chamber pressure only.">
+<rect x="237" y="119" width="52" height="52" rx="6" fill="#1b3452" stroke="#7bafdb" stroke-width="2"/>
+<path d="M244 159l34-30m-14 0h14v14M263 119v-18l-6-5 12-7-12-7 6-4" stroke="#75dfff" stroke-width="3" fill="none"/>
+<text x="263" y="60">Regulator</text><text class="value" x="263" y="199" id="pr"/><text x="263" y="218">kPa set</text></g>
+<g data="V2 · Normally closed solenoid. Opens only for the idealized charge event, then reseats to trap a fixed mass.">
+<path d="M330 131l38 28v-28l-38 28Z" stroke="#b7d5eb" stroke-width="2" fill="#334962"/>
+<path d="M349 145V117" stroke="#b7d5eb" stroke-width="3"/><rect x="336" y="95" width="26" height="22" fill="#284965" stroke="#b7d5eb"/><path d="M336 117l26-22" stroke="#b7d5eb"/>
+<text x="349" y="77">V2 · Fill</text><text x="349" y="185">Shut</text></g>
+<g data="PT / TT · Absolute chamber pressure and uniform ideal-gas temperature. The rod side vents to vacuum.">
+<path d="M454 116V67H525" stroke="#76adca" stroke-width="3" fill="none"/>
+<circle cx="454" cy="67" r="19" fill="#153451" stroke="#5ab6de"/><circle cx="525" cy="67" r="19" fill="#153451" stroke="#5ab6de"/>
+<text x="454" y="72">PT</text><text x="525" y="72">TT</text></g>
+<g data="Cylinder · A larger bore increases both initial thrust and swept volume. Pressure falls as the trapped gas expands.">
+<rect id="shell" x="409" width="283" rx="6" fill="url(#metal)"/>
+<rect id="bore" x="419" width="263" fill="#091629"/>
+<rect id="charge" x="419" fill="#117aaa"/>
+<g id="piston"><rect x="490" y="137" width="203" height="16" fill="url(#metal)"/>
+<rect id="seal" x="480" width="18" fill="url(#metal)" stroke="#c3e8fa"/>
+<circle cx="693" cy="145" r="9" fill="#152c48" stroke="#aad1ef" stroke-width="4"/></g>
+<rect x="680" y="131" width="15" height="28" rx="3" fill="#8baaba"/>
+<text x="548" y="233" id="boreLabel"/></g>
+<g data="XT · Rod travel drives the payload through an ideal displacement ratio. Loads and moving mass are reflected to the rod.">
+<path d="M489 206H670" stroke="#6b8aaa" stroke-width="2"/><circle id="xt" cy="206" r="5" fill="#6ce3ff"/>
+<text x="549" y="261" class="value" id="travel"/>
+<path d="M789 145H844L873 157H891" stroke="#5687ac" stroke-dasharray="5 4" fill="none"/>
+<text x="920" y="28" id="craft"/><g id="payload"/>
+<text x="918" y="264" id="output" class="value"/></g>
+</svg></div>
+<section id="meters"></section>
+<nav id="controls"><button id="play">Play</button><button id="reset">Reset</button><input aria-label="Simulation sample" type="range" min="0" value="0" id="seek"><span id="clock"></span></nav>
+<div id="pv" style="padding:0 15px"><svg viewBox="0 0 710 92" style="height:96px">
+<text x="68" y="33">P–V path</text><text x="68" y="58" class="value" id="pvVal"/>
+<path d="M142 7V76H696" fill="none" stroke="#547598"/>
+<path id="curve" stroke="#5098c9" stroke-width="2" fill="none"/>
+<circle id="pt" r="5" fill="#5af3cc"/><text x="631" y="23">Volume →</text>
+</svg></div>
+<footer id="note" aria-live="polite">Select a component to inspect it. All pressures are absolute. Drawing is schematic.</footer>
+<script>
+const d=__DATA__, el=id=>document.getElementById(id), put=(id,s)=>el(id).textContent=s;
+for(const g of document.querySelectorAll('g[data]')){
+ g.setAttribute('tabindex',0);g.setAttribute('role','button');g.setAttribute('aria-label',g.getAttribute('data'));
+ g.onclick=()=>put('note',g.getAttribute('data'));g.onkeydown=e=>{if(['Enter',' '].includes(e.key))g.onclick()}
+}
+put('gas',d.gas);put('mode',d.mode);el('mode').style.color=d.warning?'#ffaf64':d.charged?'#60eeb9':'#88cbff';
+put('tank',d.tank+' kPa');put('pr',d.pressure);put('v1',d.open?'Open':'Shut');
+el('iso').setAttribute('fill',d.open?'#21ceac':'#334962');
+if(d.open)el('pipe').setAttribute('d','M129 145H349');
+put('boreLabel', 'Ø '+d.diameter+' mm  ·  '+d.load+' N load');
+put('craft',{solar:'Solar wing',antenna:'Antenna',boom:'Sensor boom'}[d.kind]);
+const h=32+1.55*d.diameter;
+for(const id of ['shell','bore','charge','seal']){
+ const H=h+(id==='shell'?18:0);el(id).setAttribute('y',145-H/2);el(id).setAttribute('height',H)
+}
+const xpv=v=>145+540*(v-d.volume)/Math.max(.000001,d.frames.at(-1)[7]-d.volume);
+const ypv=p=>10+60*(d.pressure-p)/Math.max(.000001,d.pressure-d.frames.at(-1)[2]);
+el('curve').setAttribute('d',d.frames.map((z,j)=>(j?'L':'M')+xpv(z[7])+' '+ypv(z[2])).join(' '));
+if(d.frames.length===1)el('pv').style.display='none';
+function draw(i){
+ const [t,x,p,T,v,f,w,V]=d.frames[i], a=Math.min(1,x/d.stroke), u=181*a;
+ el('piston').setAttribute('transform','translate('+u+' 0)');el('xt').setAttribute('cx',489+u);
+ el('charge').setAttribute('width',d.charged?61+u:0);
+ el('charge').setAttribute('opacity',.24+.76*p/d.pressure);
+ put('travel','XT  '+x.toFixed(1)+' / '+d.stroke+' mm');
+ const solar=d.kind==='solar',boom=d.kind==='boom';
+ let bus='<rect x="891" y="131" width="58" height="56" rx="4" fill="url(#metal)"/><rect x="898" y="139" width="44" height="39" fill="#a77c39" stroke="#ffd999"/><circle cx="920" cy="157" r="10" fill="#132944" stroke="#ffe4aa"/>';
+ if(solar)for(let j of [-1,1])bus+='<g transform="translate('+(920+29*j)+' 156) scale('+j+' 1) rotate('+(-90+90*a)+')"><rect y="-15" width="64" height="30" fill="url(#cells)" stroke="#98ccff"/><circle r="5" fill="#a5daff"/></g>';
+ else if(boom)bus+='<path d="M920 131v-'+(15+60*a)+'" stroke="#adc7df" stroke-width="9"/><rect x="906" y="'+(103-60*a)+'" width="28" height="16" fill="#61dbfa"/>';
+ else bus+='<g transform="translate(920 131) rotate('+(75*(1-a))+')"><path d="M0 0V-70M-24 -50L0 -70L24 -50" stroke="#9fbdd7" stroke-width="3" fill="none"/><path d="M-36 -54Q0 0 36 -54Q0 -36 -36 -54" fill="#b2dae9"/><circle cy="-70" r="4" fill="#55ecff"/></g>';
+ el('payload').innerHTML=bus;put('output',boom?x.toFixed(1)+' mm':((solar?90:75)*a).toFixed(1)+'° travel');
+ el('meters').innerHTML=[['Chamber',p.toFixed(1)+' kPa'],['Gas temp',T.toFixed(1)+' K'],['Volume',V.toFixed(1)+' cm³'],['Thrust',f.toFixed(2)+' N'],['Velocity',v.toFixed(3)+' m/s'],['Gas work',w.toFixed(3)+' J']].map(([k,val])=>'<div>'+k+'<b>'+(d.charged||k==='Volume'?val:'—')+'</b></div>').join('');
+ el('pt').setAttribute('cx',xpv(V));el('pt').setAttribute('cy',ypv(p));put('pvVal',p.toFixed(1)+' kPa');
+ put('clock',t.toFixed(3)+' s');el('seek').value=i;
+}
+const last=d.frames.length-1;let ticket=0;
+function pause(){cancelAnimationFrame(ticket);ticket=0;put('play','Play')}
+el('seek').max=last;el('seek').oninput=e=>{pause();draw(+e.target.value)};
+el('reset').onclick=()=>{pause();draw(0)};
+el('play').onclick=()=>{
+ if(ticket)return pause();
+ let i=+el('seek').value;if(i===last)i=0;
+ const start=performance.now(),t0=d.frames[i][0], rate=Math.min(1,d.frames[last][0]/5);
+ function tick(now){while(i<last&&d.frames[i+1][0]<=t0+(now-start)*rate/1000)i++;draw(i);if(i<last)ticket=requestAnimationFrame(tick);else pause()}
+ put('play','Pause');ticket=requestAnimationFrame(tick)
+};
+if(!last)el('controls').style.display='none';
+draw(0);if(last&&d.auto)el('play').click();
+</script></html>

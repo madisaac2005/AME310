@@ -17,7 +17,7 @@ from plotly.subplots import make_subplots
 # 1. APPLICATION CONFIGURATION
 # ============================================================
 
-APP_TITLE = "AME 310 Aerospace Actuation & Thermodynamics Lab"
+APP_TITLE = "Aero Actuation & TD Lab | AME 310"
 
 st.set_page_config(
     page_title=APP_TITLE,
@@ -35,9 +35,9 @@ NAVY = "#0F172A"
 st.markdown("""
 <style>
     .block-container {
-        padding-top: 2rem;
+        padding-top: 3.7rem;
         padding-bottom: 2rem;
-        max-width: 1500px;
+        max-width: 1440px;
     }
     [data-testid="stMetric"] {
         background: #162642;
@@ -1490,27 +1490,20 @@ def mechanism_diagram(mechanism, position):
     <text x="536" y="33" font-size="15">Load</text></g>{drawing}</svg>'''
 
 
-st.title(APP_TITLE)
-st.write(
-    "Explore how compressed gas moves a piston, then design a pneumatic "
-    "actuator that meets a spacecraft mission’s requirements."
-)
+from mission_control import console
 
-if "lab_mode" not in st.session_state:
-    st.session_state.lab_mode = "Learning Mode"
-
-def select_mode(name):
-    st.session_state.lab_mode = name
-
-mode = st.session_state.lab_mode
-with st.container(horizontal=True):
-    for name in ("Learning Mode", "Engineering Mode"):
-        st.button(
-            name,
-            type="primary" if mode == name else "secondary",
-            on_click=select_mode,
-            args=(name,),
-        )
+brand, navigation = st.columns([1.4, 1])
+with brand:
+    st.markdown('<div style="font:600 12px monospace;letter-spacing:2px;color:#55d6ff">◈ &nbsp; SPACECRAFT SYSTEMS &nbsp; / &nbsp; USC</div>', unsafe_allow_html=True)
+    st.subheader(APP_TITLE)
+with navigation:
+    station = st.segmented_control("Workstation", ["Mission Control", "Laboratory", "Design review"],
+                                   default="Mission Control", selection_mode="single", required=True)
+if station == "Mission Control":
+    console(MISSIONS, BASELINE, GASES, simulate, evaluate_mission, thermodynamic_plots)
+    st.caption("AME 310   /   Educational simulation   ·   Hypothetical mission limits")
+    st.stop()
+mode = "Learning Mode" if station == "Laboratory" else "Engineering Mode"
 st.sidebar.title("Design Parameters")
 
 spacecraft = {
