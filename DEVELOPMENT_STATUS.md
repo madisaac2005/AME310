@@ -49,3 +49,9 @@ Free Exploration and Pressure vs. Load are direct lab modes. The latter distingu
 Local checks passed for all three reference missions, qualifying score retention, no-start, partial stroke, reset, all four guided lessons, free bench, trade study, import, optimizer, Home navigation and analytic pressure, temperature, thrust and work. Verified 5, 35 and 100 N load outcomes at the default pressure and geometry. JavaScript passed node --check. No dependency changes.
 
 Outstanding at initial commit: Cloud desktop walkthrough and layout inspection. Progress is limited to the active session and a full reload may reset it.
+
+### Stage 3 Cloud walkthrough · 8e4225d
+
+Reviewed Home and the force experiment at 1366 × 768, expanded playback at 1440 × 900 and Mission Control at 1920 × 1080. Verified lab reset at 150 kPa, 1× real-time playback, Free Exploration, Home navigation, solar preflight, deployment, scrubbing and quick retry. The full 90° solar stroke at 1.729 m/s properly failed both speed constraints.
+
+Follow-up fixes keep solar-cell and metal textures inside the spacecraft SVG, use a side telemetry rail in expanded mode, remove a disconnected line in the isolated lab view and tighten Home spacing. Both test suites and node --check passed again. Full phone gameplay and cross-session storage remain outside these checks.

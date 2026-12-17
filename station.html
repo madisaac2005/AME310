@@ -49,17 +49,25 @@ section{padding:10px 6px}section div{font-size:13px}b{font-size:clamp(14px,1.6vw
 .pass{padding:4px 9px;border:1px solid #45c6a1;border-radius:5px}
 @media(prefers-reduced-motion:no-preference){.pass{animation:confirm .85s ease-out}#sky{animation:drift 25s infinite alternate linear}}
 @media(max-width:650px){#seek{order:5;flex-basis:100%}button,select{font-size:12px;padding:6px}#clock{font-size:12px}section div{font-size:12px}header{letter-spacing:0}}
+
+@media(min-width:780px){
+ body:has(main.space){display:grid;grid-template-columns:minmax(0,1fr) 150px;grid-template-rows:auto 1fr auto auto}
+ body:has(main.space) header,body:has(main.space) nav,body:has(main.space) #pv{grid-column:1/-1}
+ body:has(main.space) section{grid-template-columns:1fr;align-items:center;padding-left:14px}
+ body:has(main.space) footer{display:none}
+ body:has(main.space) .vehicle{border:none}
+}
 </style>
 <header><span>GAS SYSTEM &nbsp; / &nbsp; <span id="gas"></span></span><div><button data-view="" aria-pressed="true">Split</button><button data-view="system">Circuit</button><button data-view="space">Spacecraft</button></div><span id="mode"></span></header>
 <main><div class="diagram"><svg viewBox="0 0 905 354" xmlns="http://www.w3.org/2000/svg">
 <defs>
 <linearGradient id="chamberGas" x2="0" y2="1"><stop stop-color="#135383"/><stop offset=".48" stop-color="#23bbe0"/><stop offset="1" stop-color="#144d7c"/></linearGradient>
 <pattern id="grid" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#26415c"/></pattern>
-<pattern id="cells" width="14" height="12" patternUnits="userSpaceOnUse"><rect width="13" height="11" fill="#2064b1" stroke="#64bbfc" stroke-width=".6"/></pattern>
+
 <linearGradient id="metal" x2="0" y2="1"><stop stop-color="#5d7896"/><stop offset=".32" stop-color="#d0e2ee"/><stop offset=".6" stop-color="#799bb6"/><stop offset="1" stop-color="#344967"/></linearGradient>
 </defs>
 <rect width="1020" height="286" fill="url(#grid)"/>
-<path d="M129 145H441" stroke="#445a77" stroke-width="10"/>
+<path id="supplyLine" d="M129 145H441" stroke="#445a77" stroke-width="10"/>
 <path id="pipe" d="M129 145H181" stroke="#51d8ff" stroke-width="5"/>
 <g data="R1 · Finite stored gas. The tank supplies one charge and is isolated before motion. No onboard compressor.">
 <rect x="22" y="105" width="118" height="80" rx="38" fill="url(#metal)"/>
@@ -108,6 +116,8 @@ section{padding:10px 6px}section div{font-size:13px}b{font-size:clamp(14px,1.6vw
 <div class="vehicle">
 <svg viewBox="0 0 520 320" role="img" aria-label="Spacecraft deployment with moving rod, joint and payload">
 <defs>
+<pattern id="cells" width="14" height="12" patternUnits="userSpaceOnUse"><rect width="13" height="11" fill="#2064b1" stroke="#64bbfc" stroke-width=".6"/></pattern>
+<linearGradient id="vehicleMetal" x2="0" y2="1"><stop stop-color="#5d7896"/><stop offset=".32" stop-color="#d0e2ee"/><stop offset=".6" stop-color="#799bb6"/><stop offset="1" stop-color="#344967"/></linearGradient>
 <linearGradient id="gold" x2=".8" y2="1"><stop stop-color="#fff0aa"/><stop offset=".4" stop-color="#c08c36"/><stop offset="1" stop-color="#80541e"/></linearGradient>
 <pattern id="foil" width="17" height="22" patternUnits="userSpaceOnUse"><path d="M0 0L17 8L6 22ZM17 8L6 13" stroke="#ffe79c" stroke-width="1" opacity=".5" fill="none"/></pattern>
 <radialGradient id="earth"><stop stop-color="#0c2246"/><stop offset=".95" stop-color="#133c69"/><stop offset="1" stop-color="#448baf"/></radialGradient>
@@ -125,14 +135,14 @@ section{padding:10px 6px}section div{font-size:13px}b{font-size:clamp(14px,1.6vw
 <path d="M-62 -22H-80V19H-62" stroke="#93b6c8" stroke-width="3" fill="#163963"/>
 <path d="M-76 -17V14M-70 -17V14" stroke="#82bbde" stroke-width="2"/>
 <path d="M-57 -48L-36 -65H62L78 -48V37L57 54H-57Z" fill="#3e5972" stroke="#9bb7cf" stroke-width="2"/>
-<path d="M-57 -48L-36 -65H62L78 -48Z" fill="url(#metal)"/>
+<path d="M-57 -48L-36 -65H62L78 -48Z" fill="url(#vehicleMetal)"/>
 <rect x="-57" y="-48" width="114" height="102" rx="4" fill="url(#gold)" stroke="#d1dfe9" stroke-width="4"/>
 <rect x="-54" y="-45" width="108" height="96" fill="url(#foil)"/>
 <path d="M-50 -43V48M49 -43V48M-53 40H55M-53 -34H55" stroke="#485d72" stroke-width="5"/>
 <rect x="-41" y="-22" width="82" height="50" rx="4" fill="#152d46" stroke="#cedee7" stroke-width="2"/>
 <path d="M-32 -14H-8M-32 -6H-8M-32 2H-8M-32 10H-8M-32 18H-8" stroke="#82a2b9" stroke-width="3"/>
 <circle cx="18" cy="2" r="17" fill="#081428" stroke="#b5cdde" stroke-width="4"/><circle cx="18" cy="2" r="8" fill="#1787bb"/><circle cx="15" cy="-1" r="3" fill="#abf5ff"/>
-<path d="M-36 55l-5 13h22l-5-13M24 55l-5 13h22l-5-13" fill="url(#metal)"/>
+<path d="M-36 55l-5 13h22l-5-13M24 55l-5 13h22l-5-13" fill="url(#vehicleMetal)"/>
 </g>
 <g id="payload"/>
 <text x="260" y="307" style="font:16px system-ui;fill:#c4dff9" id="mechanism"/>
@@ -172,7 +182,7 @@ el('body').setAttribute('transform',solar?'translate(260 205)':boom?'translate(9
 put('mechanism',solar?'Twin hinges  /  mirrored panel drives':boom?'Guided carriage  /  nested boom stages':'Pinned actuator  /  antenna elevation');
 function cylinder(x,y,X,Y,barrel){
  const angle=Math.atan2(Y-y,X-x)*180/Math.PI,len=Math.hypot(X-x,Y-y);
- return '<g transform="translate('+x+' '+y+') rotate('+angle+')"><rect y="-4" height="8" width="'+len+'" fill="#87eddc" stroke="#132643"/><rect y="-9" width="'+barrel+'" height="18" rx="4" fill="url(#metal)" stroke="#1d3a50" stroke-width="2"/><rect x="'+(barrel-7)+'" y="-10" width="6" height="20" fill="#469ed4"/><use href="#hub"/><use href="#hub" x="'+len+'"/></g>';
+ return '<g transform="translate('+x+' '+y+') rotate('+angle+')"><rect y="-4" height="8" width="'+len+'" fill="#87eddc" stroke="#132643"/><rect y="-9" width="'+barrel+'" height="18" rx="4" fill="url(#vehicleMetal)" stroke="#1d3a50" stroke-width="2"/><rect x="'+(barrel-7)+'" y="-10" width="6" height="20" fill="#469ed4"/><use href="#hub"/><use href="#hub" x="'+len+'"/></g>';
 }
 function mechanism(a,x){
  let art='';
@@ -183,15 +193,15 @@ function mechanism(a,x){
   }
  }else if(boom){
   const shift=180*a;
-  art='<g transform="translate(150 153)"><rect y="-23" width="103" height="46" fill="url(#metal)"/>';
+  art='<g transform="translate(150 153)"><rect y="-23" width="103" height="46" fill="url(#vehicleMetal)"/>';
   for(let j=1;j<=3;j++){
    const H=22-4*j;
-   art+='<rect x="'+(shift*j/3)+'" y="'+(-H)+'" width="100" height="'+2*H+'" fill="url(#metal)" stroke="#567d98"/><rect x="'+(shift*j/3+92)+'" y="'+(-H-2)+'" width="8" height="'+(2*H+4)+'" fill="#4c7899"/>';
+   art+='<rect x="'+(shift*j/3)+'" y="'+(-H)+'" width="100" height="'+2*H+'" fill="url(#vehicleMetal)" stroke="#567d98"/><rect x="'+(shift*j/3+92)+'" y="'+(-H-2)+'" width="8" height="'+(2*H+4)+'" fill="#4c7899"/>';
   }
   art+='<g transform="translate('+(shift+102)+' 0)"><path d="M0 0V51H-26" fill="none" stroke="#bad4e6" stroke-width="7"/><rect x="-5" y="-35" width="45" height="70" rx="5" fill="url(#gold)" stroke="#cee7fd" stroke-width="3"/><circle cx="18" r="15" fill="#143b63" stroke="#81c7fa" stroke-width="3"/><path d="M-5 -27H40M-5 27H40M17 -37V-62M0 -62H34" stroke="#abc9dc" stroke-width="4"/></g>'+cylinder(-8,51,76+shift,51,68)+'</g>';
  }else{
   const angle=-75*a,rad=angle*Math.PI/180;
-  art='<g transform="translate(210 159)"><path d="M-27 22L0 0V40" fill="#829eb7"/><path d="M118 0A118 118 0 0 0 30.54 -114" fill="none" stroke="#5a88ae" stroke-dasharray="5 5"/><g transform="rotate('+angle+')"><path d="M0 0H79M20 0L75 -22M20 0L75 22" stroke="#b3cfe6" stroke-width="7"/><path d="M110 -73Q13 0 110 73Q69 0 110 -73" fill="url(#metal)" stroke="#c3ddf5" stroke-width="3"/><path d="M109 -71L123 0L109 71M77 0H126M93 -38L123 0L93 38" fill="none" stroke="#b7ddf7" stroke-width="3"/><rect x="119" y="-9" width="15" height="18" rx="4" fill="url(#gold)"/></g><use href="#hub"/>'+cylinder(6,75,52*Math.cos(rad),52*Math.sin(rad),68)+'</g>';
+  art='<g transform="translate(210 159)"><path d="M-27 22L0 0V40" fill="#829eb7"/><path d="M118 0A118 118 0 0 0 30.54 -114" fill="none" stroke="#5a88ae" stroke-dasharray="5 5"/><g transform="rotate('+angle+')"><path d="M0 0H79M20 0L75 -22M20 0L75 22" stroke="#b3cfe6" stroke-width="7"/><path d="M110 -73Q13 0 110 73Q69 0 110 -73" fill="url(#vehicleMetal)" stroke="#c3ddf5" stroke-width="3"/><path d="M109 -71L123 0L109 71M77 0H126M93 -38L123 0L93 38" fill="none" stroke="#b7ddf7" stroke-width="3"/><rect x="119" y="-9" width="15" height="18" rx="4" fill="url(#gold)"/></g><use href="#hub"/>'+cylinder(6,75,52*Math.cos(rad),52*Math.sin(rad),68)+'</g>';
  }
  el('payload').innerHTML=art;
  put('output',boom?x.toFixed(1)+' mm':((solar?90:75)*a).toFixed(1)+'° travel');
@@ -281,6 +291,8 @@ if(d.open&&!reduce){
 if(d.lab){
  document.querySelector('main').className='system';
  document.querySelector('header div').style.display='none';
+ el('supplyLine').style.display='none';
+ el('pipe').style.display='none';
  document.querySelector('.diagram svg').setAttribute('viewBox','379 22 524 323');
  for(const g of document.querySelectorAll('g[data]')){
    if(/^(R1|V1|V2|PR)/.test(g.getAttribute('data')))g.style.display='none';

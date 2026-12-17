@@ -58,8 +58,8 @@ def home(title):
     styles = "".join(f".st-key-launch{i} button::before{{background-image:url(data:image/svg+xml;base64,{artwork(i)})}}" for i in range(3))
     st.html("""<style>
     [data-testid=stAppViewContainer],.stApp{background:radial-gradient(ellipse at 48% 0%,#173859,transparent 68%),radial-gradient(#395978 0.65px,transparent 1px) 0 0/48px 49px,#081426}
-    .launch-title{text-align:center;margin:clamp(18px,7vh,110px) 0 3vh}
-    .launch-title h1{font-size:clamp(30px,3.3vw,60px);padding:.5em 0;letter-spacing:-1.4px}
+    .launch-title{text-align:center;margin:clamp(12px,4vh,80px) 0 1vh}
+    .launch-title h1{font-size:clamp(30px,3.3vw,60px);padding:.3em 0;letter-spacing:-1.4px}
     .launch-title span{font:600 14px monospace;letter-spacing:3px;color:#78dcff}
     [class*=st-key-launch] button{display:flex;flex-direction:column;justify-content:center;gap:14px;border-radius:19px;border:1px solid #396081;background:linear-gradient(160deg,#16304d,#0a1c33);color:#f0f9ff;padding:22px 12px;min-height:clamp(305px,26vw,465px);transition:transform .23s,border-color .23s,box-shadow .23s}
     [class*=st-key-launch] button::before{content:"";display:block;width:96%;height:clamp(150px,15vw,302px);background:center/contain no-repeat;transition:transform .3s}
