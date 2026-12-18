@@ -1,11 +1,14 @@
 """Experiment bench and two-candidate actuator trade studies."""
+from functools import partial
+
 import numpy as np
 import plotly.graph_objects as go
 import streamlit as st
 
 from mission_control import (
-    diagnosis, diagram, energy_accounting, flight_transfer, send_design,
+    circuit, diagnosis, diagram, energy_accounting, flight_transfer, send_design,
 )
+from station_view import station_payload
 from physics import APPLICATIONS, ISOLATED, STORED, TANK_VOLUME, bench_charge, mission_design, revised_mission
 
 PATHS = ["Isothermal", "Polytropic", "Isentropic"]
@@ -71,6 +74,48 @@ def overlay(runs, default, key, axis="Volume", selection=None):
     st.plotly_chart(fig,width="stretch",key=key+"plot")
 
 
+# The panel and SVG share ranges, widget state and a single solver run.
+LOAD_RANGES = {"pressure": (10, 500, 5), "load": (0., 150., 1.)}
+FREE_RANGES = {"pressure": (10, 800, 5), "load": (0., 200., 1.)}
+
+
+def bench_input(label, field, cfg, prefix, ranges):
+    key = prefix + field
+    st.session_state.setdefault(key, cfg[field])
+    low, high, step = ranges[field]
+    widget = st.slider if ranges is LOAD_RANGES else st.number_input
+    cfg[field] = widget(label, low, high, step=step, key=key)
+
+
+def adjust_bench(key, prefix, ranges, source):
+    ss = st.session_state
+    event = getattr(ss.get(key), "adjust", None)
+    if not isinstance(event, dict) or event.get("source") != source or ss.station != "Laboratory":
+        return
+    field, value = event.get("field"), event.get("value")
+    if not isinstance(field, str) or field not in ranges or type(value) not in (int, float):
+        return
+    low, high, step = ranges[field]
+    if low <= value <= high and (value - low) % step == 0:
+        ss[prefix + field] = type(low)(value)
+
+
+def bench_player(cfg, run, preparation=None, chart=None, *, free=False):
+    ss = st.session_state
+    prefix = "bench_input" + str(ss.get("bench_version", 0)) if free else "load_"
+    key = "free_player" if free else "load_player"
+    ranges = FREE_RANGES if free else LOAD_RANGES
+    source = prefix + cfg.get("model", ISOLATED) + cfg.get("application", "standalone")
+    status = run["status"]
+    data = station_payload(cfg, {"kind": cfg.get("application", "standalone")}, run,
+                           "FULL STROKE" if status == "Completed" else status.upper(),
+                           charged=True, replay=True, lab=True, warning=status != "Completed",
+                           preparation=preparation, chart=chart)
+    data["bench"] = dict(source=source, ranges=ranges, margin=float(run["initial_margin"]))
+    circuit(data=data, key=key, height=568,
+            on_adjust_change=partial(adjust_bench, key, prefix, ranges, source))
+
+
 def tune(c,gases,key,free=False):
     def number(label,k,lo,hi,step):
         c[k]=st.number_input(label,lo,hi,c[k],step,key=key+k)
@@ -84,7 +129,10 @@ def tune(c,gases,key,free=False):
     left,right=st.columns(2)
     with left:
         label = "P₀ (kPa abs)" if free and c.get("model") == ISOLATED else "Regulator (kPa abs)"
-        number(label,"pressure",10,800,5)
+        if free:
+            bench_input(label, "pressure", c, key, FREE_RANGES)
+        else:
+            number(label,"pressure",10,800,5)
         number("V₀ (cm³)","volume",5,160,5)
     with right:
         number("Bore (mm)","diameter",8,50,1)
@@ -94,7 +142,7 @@ def tune(c,gases,key,free=False):
         with a:
             number("Stroke (mm)","stroke",10,250,5)
         with b:
-            number("Load (N)","load",0.,200.,1.)
+            bench_input("Load (N)", "load", c, key, FREE_RANGES)
         if c["model"] == STORED:
             with a:
                 number("Tank (kPa abs)","supply",100,1200,10)
@@ -123,8 +171,8 @@ def pressure_load(baseline,simulate):
         c=ss.setdefault("load_case",dict(baseline,pressure=150,diameter=20,load=20.,damping=10.))
         def adjust(label,k,lo,hi,step):
             c[k]=st.slider(label,lo,hi,c[k],step,key="load_"+k)
-        adjust("Initial pressure (kPa abs)","pressure",10,500,5)
-        adjust("Mechanical load (N)","load",0.,150.,1.)
+        bench_input("Initial pressure (kPa abs)", "pressure", c, "load_", LOAD_RANGES)
+        bench_input("Mechanical load (N)", "load", c, "load_", LOAD_RANGES)
         adjust("Piston bore (mm)","diameter",10,45,1)
         adjust("Stroke (mm)","stroke",20,200,5)
         with st.expander("Chamber & resistance"):
@@ -140,7 +188,7 @@ def pressure_load(baseline,simulate):
     with display:
         status=r["status"]
         state={"Completed":"FULL STROKE","Failed to start":"NO START","Stalled":"PARTIAL · STALLED"}.get(status,"PARTIAL · TIME LIMIT")
-        diagram(c,{"kind":"standalone"},r,state,charged=True,replay=True,lab=True,warning=status!="Completed")
+        bench_player(c, r)
         if status=="Failed to start":
             tip="The gas cannot overcome the load and friction. Increase pressure or bore, or reduce the opposing force."
         elif status=="Stalled":
@@ -285,7 +333,7 @@ def laboratory(missions,baseline,gases,simulate,plots,mechanics):
             return
         runs={cfg["process"] if not free and lesson.startswith("01") else "Trial":run}
         runs.update({name:simulate(bench_charge(c)[0]) for name,c in variant.items()})
-        st.markdown("**Live test bench**" if free else "**04　Observation**")
+        st.markdown("**Test bench** · Reach the stroke target, then pin a trial to compare gas work." if free else "**04　Observation**")
         selection = graph_axes(channel, lesson, "Travel" if lesson.startswith("03") else "Volume")
         x, y = selection
         xkey, xscale, xu = CHANNELS[x]
@@ -294,9 +342,13 @@ def laboratory(missions,baseline,gases,simulate,plots,mechanics):
         kind = cfg.get("application", "standalone")
         status = run["status"]
         mode = "FULL STROKE" if status == "Completed" else status.upper()
-        diagram(dict(calculated, setpoint=cfg["pressure"]),{"kind":kind},run,mode,
-                charged=True,replay=True,lab=True,warning=status!="Completed",
-                preparation=preparation, chart=chart)
+        player_cfg = dict(calculated, setpoint=cfg["pressure"])
+        if free:
+            bench_player(player_cfg, run, preparation, chart, free=True)
+        else:
+            diagram(player_cfg,{"kind":kind},run,mode,
+                    charged=True,replay=True,lab=True,warning=status!="Completed",
+                    preparation=preparation, chart=chart)
         if preparation:
             st.caption(f'Stored-gas preparation · Setpoint {cfg["pressure"]} kPa abs · Chamber starts at {calculated["pressure"]:.2f} kPa abs · Tank after fill {preparation["remaining"]:.2f} kPa abs.')
             if preparation["headroom"] < -1e-9:

@@ -15,6 +15,10 @@ STATION_COMPONENT_JS = STATION_JS + """
 export default function({ parentElement, data, setTriggerValue }) {
     const station = parentElement.querySelector('.station');
     return renderStation(station, data, component => {
+        if (data.bench) {
+            setTriggerValue('adjust', {...component, source: data.bench.source});
+            return;
+        }
         setTriggerValue('command', {component, revision: data.live.revision, target: data.live.target});
     });
 }

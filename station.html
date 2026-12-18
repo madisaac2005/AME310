@@ -92,6 +92,28 @@ section{padding:10px 6px}section div{font-size:13px}b{font-size:clamp(14px,1.6vw
  .flight .events{font-size:12px}
  .flight .events button{font-size:12px}
 }
+
+.station-shell:has(.bench){height:568px}
+.bench main:not(.space):not(.system){grid-template-columns:64% 36%}
+.bench #play,.bench #reset{font-size:15px;min-width:82px}
+.bench #reset{border-color:#69cefb}
+.bench #pv svg{height:76px}
+.bench footer{font-size:13px}
+.bench .control{touch-action:none;user-select:none;outline:none}
+.bench .control:is(:focus,:hover) .rim{stroke:white;stroke-width:4}
+.bench #dial{cursor:grab}
+.bench #dial:active{cursor:grabbing}
+.bench #weight{cursor:ns-resize}
+.bench #weight text{fill:#ffcf8a;font-weight:bold}
+.bench #weight .tap{cursor:pointer}
+.bench #weight .tap:hover{fill:white}
+.bench #mode{font-weight:700}
+.bench #mode[data-state="partial"]{color:#ffc173!important}
+.bench #mode[data-state="blocked"]{color:#ff9586!important}
+@container(max-width:650px){
+ .bench #play,.bench #reset{min-width:60px}
+ .bench header{flex-wrap:wrap}
+}
 </style>
 <div class="station-shell"><div class="station">
 <header><span>GAS SYSTEM &nbsp; / &nbsp; <span id="gas"></span></span><div><button data-view="" aria-pressed="true">Split</button><button data-view="system">Circuit</button><button data-view="space">Spacecraft</button></div><span id="mode"></span></header>
@@ -105,7 +127,7 @@ section{padding:10px 6px}section div{font-size:13px}b{font-size:clamp(14px,1.6vw
 <rect width="1020" height="286" fill="url(#grid)"/>
 <path id="supplyLine" d="M129 145H441" stroke="#445a77" stroke-width="10"/>
 <path id="pipe" d="M129 145H181" stroke="#51d8ff" stroke-width="5"/>
-<g data="R1 · Finite stored gas. The tank supplies one charge and is isolated before motion.">
+<g id="reservoir" data="R1 · Finite stored gas. The tank supplies one charge and is isolated before motion.">
 <rect x="22" y="105" width="118" height="80" rx="38" fill="url(#metal)"/>
 <rect x="30" y="113" width="102" height="64" rx="32" fill="#12395b"/>
 <path d="M52 106v78M110 106v78" stroke="#7196af" stroke-width="4"/>
@@ -155,6 +177,35 @@ section{padding:10px 6px}section div{font-size:13px}b{font-size:clamp(14px,1.6vw
 <path id="oppose" stroke="#ffb65e" stroke-width="5" marker-end="url(#headLoad)"/>
 <text id="thrust" x="530" y="332" style="fill:#54e2ff;font:bold 17px monospace"/>
 <text id="resist" x="774" y="332" style="fill:#ffb65e;font:bold 17px monospace"/></g>
+<g id="benchTools" style="display:none">
+ <g id="dial" class="control" role="slider" tabindex="0">
+  <text id="pressureLabel" x="141" y="34" style="font-weight:600"/>
+  <circle class="rim" cx="141" cy="150" r="103" fill="#0e2741" stroke="#427398" stroke-width="3"/>
+  <path d="M80.2 210.8A86 86 0 1 1 201.8 210.8" stroke="#315675" fill="none" stroke-width="9"/>
+  <path id="arc" d="M80.2 210.8A86 86 0 1 1 201.8 210.8" pathLength="100" stroke="#53d9ff" fill="none" stroke-width="9"/>
+  <path id="needle" d="M141 52l-7 28h14Z" fill="#e6fbff"/>
+  <text id="dialValue" class="value" x="141" y="149" style="font-size:34px"/>
+  <text x="141" y="174">kPa abs</text>
+  <text id="lowP" x="99" y="220" style="font:15px monospace"/>
+  <text id="highP" x="183" y="220" style="font:15px monospace"/>
+ </g>
+ <text id="initialP" x="194" y="281"/>
+ <text id="margin" x="194" y="312" class="value"/>
+ <text id="goal" x="866" y="47" style="font:bold 19px monospace;fill:#65f4cc"/>
+ <path d="M874 66V212" stroke="#65f4cc" stroke-width="3" stroke-dasharray="6 5"/>
+ <path d="M865 61h18l-9 12Z" fill="#65f4cc"/>
+ <path id="trail" stroke="#57dafa" stroke-width="5"/>
+ <g id="weight" class="control" role="slider" tabindex="0" aria-label="Mechanical load in newtons" aria-orientation="vertical">
+  <path d="M693 145h17" stroke="#d5e1ea" stroke-width="8"/>
+  <rect class="rim" x="705" y="78" width="104" height="134" rx="10" fill="#30283a" stroke="#eca957" stroke-width="2"/>
+  <rect id="weightLevel" x="709" width="96" rx="6" fill="#ae682f" opacity=".54"/>
+  <path d="M706 114H808M706 176H808" stroke="#b8824a"/>
+  <text x="757" y="139" style="font-size:15px">LOAD</text>
+  <text id="weightValue" x="757" y="163" style="font:bold 20px monospace"/>
+  <text class="tap" x="757" y="106" style="font-size:26px">+</text>
+  <text class="tap" x="757" y="203" style="font-size:26px">−</text>
+ </g>
+</g>
 </svg></div>
 <div class="vehicle">
 <svg viewBox="0 0 520 320" role="img" aria-label="Spacecraft deployment with moving rod, joint and payload">
@@ -219,7 +270,9 @@ function trajectorySample(frames, time) {
 function renderStation(station, d, sendCommand) {
 const initialHTML = station.dataset.initialHtml ||= station.innerHTML;
 const previousView = station.querySelector('main')?.className;
-const flight=d.flight;
+const flight=d.flight, bench=d.bench;
+const focusedTool=bench && station.querySelector('.control:focus')?.id;
+station.classList.toggle('bench', Boolean(bench));
 station.classList.toggle('flight',Boolean(flight));
 station.classList.toggle('live',Boolean(flight && d.live));
 station.classList.toggle('playing',Boolean(flight && d.replay && d.frames.length>1));
@@ -231,7 +284,9 @@ const selector = station.querySelector('header div');
 const main = station.querySelector('main');
 const diagram = station.querySelector('.diagram svg');
 const viewButtons = [...selector.querySelectorAll('button')];
-const modelNote = d.lab
+const modelNote = bench
+    ? 'Turn the dial or drag the load vertically. Use + / − or arrow keys for fine steps. Run to test the stroke.'
+    : d.lab
     ? d.supply_visible
         ? 'Ideal stored-gas preparation · the tank is isolated during playback.'
         : 'Isolated test charge · force arrows share one scale.'
@@ -257,17 +312,32 @@ if(d.standalone){
  main.className=['system','space',''].includes(saved)?saved:preferred;
  diagram.setAttribute('viewBox',d.charged?'8 26 892 330':'8 25 810 251');
 
+}else if(bench){
+ main.className=station.dataset.application===d.kind ? previousView : '';
 }else if(previousView){
  main.className = previousView;
 }else if(d.live && station.clientWidth <= 650){
  main.className = 'system';
 }
-if(!d.supply_visible){
+if(bench)station.dataset.application=d.kind;
+if(!d.supply_visible || bench){
  for(const id of ['supplyLine','pipe','pulse'])el(id).style.display='none';
  for(const part of parts.filter(g => /^(R1|V1|V2|PR)/.test(g.getAttribute('data')))){
    part.style.display='none';
  }
  diagram.setAttribute('viewBox','385 35 510 310');
+}
+if(bench){
+ diagram.setAttribute('viewBox','8 5 995 346');
+ el('benchTools').style.display='';
+ if(d.supply_visible){
+   el('reservoir').style.display='';
+   el('reservoir').setAttribute('transform','translate(245 0) scale(.95)');
+ }
+ put('initialP','Initial chamber '+Number(d.pressure.toFixed(2))+' kPa abs');
+ put('margin','Start margin '+(bench.margin>0?'+':'')+bench.margin.toFixed(2)+' N');
+ el('margin').style.fill=bench.margin>0?'#62e5ca':'#ff9586';
+ put('goal','TARGET '+d.stroke+' mm');
 }
 el('latchGroup').style.display = d.latch_visible ? '' : 'none';
 put('latchState', d.replay ? 'Released' : d.live?.commands.includes('latch') ? 'Ready' : 'Secured');
@@ -277,8 +347,13 @@ el('mode').style.color=d.warning?'#ffaf64':d.charged?'#60eeb9':'#88cbff';
 put('tank',d.tank+' kPa');put('tankVolume',d.tank_volume+' cm³');
 put('pr',d.setpoint);put('v1',d.open?'Open':'Shut');
 el('iso').setAttribute('fill',d.open?'#21ceac':'#334962');
+if(flight && d.live){
+ el('v1').style.fill=d.open?'#62f7c7':'#c7daed';
+ el('v1').style.fontWeight='bold';
+}
 if(d.open)el('pipe').setAttribute('d','M129 145H349');
 put('boreLabel','Ø '+d.diameter+' mm  ·  '+d.load+' N load');
+if(bench)put('boreLabel','Ø '+d.diameter+' mm   ·   Damping '+d.damping+' N·s/m');
 put('craft',{solar:'Solar wing',antenna:'Antenna',boom:'Sensor boom'}[d.kind] || '');
 const h=32+1.55*d.diameter;
 for(const id of ['shell','bore','charge','seal']){
@@ -306,7 +381,7 @@ function flightNote(id) {
  const blocked=fault||'Clear the preflight checks first.';
  const next=op===0?'Open V1 to supply the regulator.':op===1?'Pulse V2 to charge the chamber.':
    op===2?'Close V1 to isolate the reservoir.':commands.includes('latch')?'Release the latch.':'Select a work prediction in the panel.';
- if(id==='pressure'||id==='temperature')return '';
+ if(id==='isolation' && op===3)return 'V1 locked shut. Charge isolated. '+next;
  if(id==='regulator')return d.live.regulator?'PR · '+d.setpoint+' kPa absolute. Edit the setpoint in the panel.':'PR locked after charging. Return to design to change the charge.';
  if(id==='latch'&&!commands.includes('latch')){
    return 'Latch secured. '+(fault|| (op===3?'First submit your prediction.':next));
@@ -441,14 +516,19 @@ function draw(time){
  cursor=sample.cursor;
  const [t,x,p,T,v,f,w,V]=sample.values;
  reading = {p,T};
- const resistance=d.load+d.friction+d.damping*v;
+ const {index,next,mix}=sample;
+ const resistance=d.resistance[index]+(d.resistance[next]-d.resistance[index])*mix;
  const a=Math.min(1,x/d.stroke), u=181*a;
  el('piston').setAttribute('transform','translate('+u+' 0)');el('xt').setAttribute('cx',489+u);
  el('charge').setAttribute('width',d.charged?61+u:0);
  el('charge').setAttribute('opacity',.24+.76*p/d.pressure);
  put('travel','XT  '+x.toFixed(1)+' / '+d.stroke+' mm');
- put('gasState',!d.charged?'':!d.replay?'Charge held':x<=0?'Initial charge':
+ put('gasState',!d.charged?'':!d.replay?(flight && d.open?'Charged · close V1':'Charge held'):x<=0?'Initial charge':
      cursor<end?'Expanding':d.status==='Completed'?'Full expansion':'Motion ended');
+ if(bench){
+   el('weight').setAttribute('transform','translate('+u+' 0)');
+   el('trail').setAttribute('d','M693 206h'+u);
+ }
  if(!d.standalone)mechanism(a,x);
  if(d.charged){
    const a1=120*f/forceScale,a2=120*resistance/forceScale;
@@ -465,10 +545,20 @@ function draw(time){
    const summary=d.status==='Failed to start'?'FAILED TO START':d.status==='Completed'?d.mode:'PARTIAL · '+d.status.toUpperCase();
    put('mode',complete?summary:overspeed?'SPEED LIMIT':timedOut?'TIME LIMIT':(100*a).toFixed(0)+'% TRAVEL');
    el('mode').style.color=(complete?d.warning||d.status!=='Completed':overspeed||timedOut)?'#ffb86e':'#61f6c5';
+   if(bench){
+     const state=!last?'blocked':!complete?'moving':d.status==='Completed'?'full':'partial';
+     el('mode').dataset.state=state;
+     if(state==='blocked')put('mode','NO MOTION · 0%');
+     if(state==='partial')put('mode','PARTIAL · '+(100*a).toFixed(1)+'% · '+(d.status==='Stalled'?'STALL':'TIME LIMIT'));
+     if(state==='full')put('mode','FULL TRAVEL · 100%');
+     if(!cursor && last)put('mode','READY · '+d.stroke+' mm target');
+   }
+   if(flight && complete && d.status==='Completed'){
+     put('mode','FULL TRAVEL · '+(d.warning?'NOT QUALIFIED':'QUALIFIED'));
+   }
    el('mode').classList.toggle('pass',complete&&d.mode==='QUALIFIED');
  }
  el('meters').innerHTML=[['Chamber',p.toFixed(1)+' kPa'],['Gas temp',T.toFixed(1)+' K'],['Volume',V.toFixed(1)+' cm³'],['Gas thrust',f.toFixed(2)+' N'],['Velocity',v.toFixed(3)+' m/s'],['Gas work',w.toFixed(3)+' J']].map(([k,val])=>'<div'+(k==='Velocity'&&overspeed?' class="limit"':'')+'>'+k+'<b>'+(d.charged||k==='Volume'?val:'—')+'</b></div>').join('');
- const {index,next,mix}=sample;
  const gx = graph.x[index]+(graph.x[next]-graph.x[index])*mix;
  const gy = graph.y[index]+(graph.y[next]-graph.y[index])*mix;
  el('pt').setAttribute('cx',graphX(gx));el('pt').setAttribute('cy',graphY(gy));
@@ -485,16 +575,105 @@ function draw(time){
    if(el('note').textContent!==detail)put('note',detail);
  }
 }
+// Preview only the input under the pointer. A release requests one new
+// solver trajectory. Never estimate chamber conditions or motion in JS.
+function wireBench(){
+ const pressureName=d.supply_visible?'Regulator setpoint':'Initial pressure';
+ put('pressureLabel',pressureName);
+ put('lowP',bench.ranges.pressure[0]);
+ put('highP',bench.ranges.pressure[1]);
+ el('dial').setAttribute('aria-label',pressureName+' in kPa absolute');
+ function bind(id,field,initial,paint){
+   const control=el(id), [low,high,step]=bench.ranges[field];
+   const dial=field==='pressure';
+   let draft=initial, origin=null;
+   control.setAttribute('aria-valuemin',low);
+   control.setAttribute('aria-valuemax',high);
+   function preview(value){
+     draft=Math.max(low,Math.min(high,value));
+     control.setAttribute('aria-valuenow',draft);
+     paint(draft,(draft-low)/(high-low));
+   }
+   function finish(){
+     origin=null;
+     if(draft===initial){inspect();return}
+     put('note','Recalculating with '+draft+(dial?' kPa abs':' N')+'…');
+     sendCommand({field,value:draft});
+   }
+   function move(e){
+     if(!origin || e.pointerId!==origin.id)return;
+     const point=new DOMPoint(e.clientX,e.clientY).matrixTransform(diagram.getScreenCTM().inverse());
+     if(dial){
+       const x=point.x-141,y=point.y-150;
+       if(Math.hypot(x,y)<35)return;
+       const angle=Math.atan2(x,-y)*180/Math.PI;
+       // Keep the pointer on its current side of the gap between min and max.
+       if(Math.abs(angle)>135)preview(draft<(low+high)/2?low:high);
+       else preview(low+step*Math.round((angle+135)/270*(high-low)/step));
+     }else{
+       const delta=origin.y-point.y;
+       if(Math.abs(delta)>3)origin.drag=true;
+       if(origin.drag)preview(step*Math.round((initial+delta*(high-low)/180)/step));
+     }
+   }
+   control.onpointerdown=e=>{
+     if(e.button!==0 || !e.isPrimary)return;
+     pause();
+     control.focus({preventScroll:true});
+     control.setPointerCapture(e.pointerId);
+     const point=new DOMPoint(e.clientX,e.clientY).matrixTransform(diagram.getScreenCTM().inverse());
+     origin={id:e.pointerId,y:point.y,drag:false};
+     put('note','Release to recalculate. The readings show the previous trial until then.');
+     move(e);
+   };
+   control.onpointermove=move;
+   control.onpointerup=e=>{
+     if(origin?.id!==e.pointerId)return;
+     move(e);
+     if(!dial && !origin.drag){
+       if(origin.y<114 || origin.y>176)preview(Math.round(initial)+(origin.y<114?step:-step));
+     }
+     finish();
+   };
+   control.onpointercancel=()=>{origin=null;preview(initial);inspect()};
+   control.onkeydown=e=>{
+     const direction={ArrowUp:1,ArrowRight:1,ArrowDown:-1,ArrowLeft:-1,PageUp:10,PageDown:-10}[e.key];
+     if(!direction && e.key!=='Home' && e.key!=='End')return;
+     e.preventDefault();
+     pause();
+     preview(e.key==='Home'?low:e.key==='End'?high:step*Math.round(draft/step)+direction*step);
+   };
+   control.onkeyup=e=>{
+     if(draft!==initial && !origin)finish();
+   };
+   preview(initial);
+ }
+ bind('dial','pressure',d.setpoint,(v,fraction)=>{
+   put('dialValue',v);
+   el('arc').setAttribute('stroke-dasharray',100*fraction+' 100');
+   el('needle').setAttribute('transform','rotate('+(-135+270*fraction)+' 141 150)');
+ });
+ bind('weight','load',d.load,(v,fraction)=>{
+   put('weightValue',Number(v.toFixed(2))+' N');
+   el('weightLevel').setAttribute('height',126*fraction);
+   el('weightLevel').setAttribute('y',208-126*fraction);
+ });
+}
 function pause(){
  cancelAnimationFrame(ticket);
  ticket=0;
- put('play',cursor>=end?'Replay':'Play');
+ put('play',bench && !cursor?'Run':cursor>=end?'Replay':'Play');
  el('note').setAttribute('aria-live','polite');
 }
 el('seek').max=end;el('seek').step=end/1000||1;
 el('seek').oninput=e=>{draw(+e.target.value);pause()};
-el('reset').onclick=()=>{draw(0);pause()};
+el('reset').onclick=()=>{draw(0);pause();if(bench){selected=null;inspect()}};
 function start(){
+ if(bench && !last){
+   put('note','No motion. Thrust does not exceed load plus friction. Raise pressure or bore, or reduce the load.');
+   if(!reduce)el('margin').animate([{opacity:.25},{opacity:1}],{duration:500});
+   return;
+ }
  if(cursor>=end)draw(0);
  let previous=performance.now();
  function tick(now){
@@ -518,11 +697,29 @@ if(flight && last && flight.events){
    const button=document.createElement('button');
    button.type='button';
    button.textContent=label+' · '+time.toFixed(4)+' s';
+   const limit=label==='Arrival'?d.arrival:d.peak;
+   const velocity=trajectorySample(d.frames,time).values[4];
+   if(limit!=null && velocity>limit){
+     button.textContent+=' · '+velocity.toFixed(3)+' > '+limit+' m/s';
+     button.style.borderColor='#ffae61';
+   }
    button.dataset.time=time;
    button.onclick=()=>{draw(time);pause()};
    bar.append(button);
  }
  if(bar.children.length)el('controls').after(bar);
+}
+function labelNext(){
+ const instruction={isolation:d.open?'CLOSE V1':'OPEN V1',fill:'PULSE V2',regulator:'ADJUST PR',latch:'RELEASE'};
+ const next=station.querySelector('g[data-next]');
+ if(next){
+   const tag=document.createElementNS('http://www.w3.org/2000/svg','text');
+   tag.setAttribute('x',({isolation:181,fill:349,regulator:263,latch:763})[nextPart]);
+   tag.setAttribute('y',nextPart==='regulator'?245:nextPart==='fill'?52:nextPart==='latch'?67:79);
+   tag.style.cssText='fill:#63fbd0;font:bold 15px monospace';
+   tag.textContent=instruction[nextPart];
+   next.append(tag);
+ }
 }
 if(flight && d.live && !reduce && d.live.selected==='isolation'){
  el('iso').animate([{opacity:.25},{opacity:1}],{duration:430});
@@ -539,9 +736,20 @@ if(d.fill_pulse&&!reduce){
  },1150);
 }
 if(!d.charged)el('forces').style.display='none';
-if(!last)el('controls').style.display='none';
+if(!last && !bench)el('controls').style.display='none';
+if(bench){
+ put('play','Run');
+ el('play').setAttribute('aria-label','Run or pause trial');
+ if(!last){
+   el('speed').hidden=true;
+   el('seek').disabled=true;
+ }
+ wireBench();
+ if(focusedTool)el(focusedTool).focus({preventScroll:true});
+}
 draw(0);
 wireParts();
+if(flight && d.live)labelNext();
 if(d.standalone)addHotspots();else fitViews();
 inspect();
 if(flight && d.fill_pulse && !reduce)put('note','V2 pulse · Illustrative transfer. Fill time is not modeled. Close V1 next.');

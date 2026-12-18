@@ -19,6 +19,8 @@ def run():
         assert not app.exception,app.exception
 
     def samples():
+        if players := app.get("bidi_component"):
+            return json.loads(players[0].proto.json)
         doc=app.get("iframe")[0].proto.srcdoc
         return json.loads(doc.split("const d=")[1].split(", el=")[0])
 
@@ -51,8 +53,10 @@ def run():
         print("Lesson",i+1,"passed")
     app.segmented_control[1].set_value("Pressure vs. Load").run()
     assert not app.exception
+    assert samples()["bench"]["ranges"]["load"] == [0.,150.,1.]
     app.slider[1].set_value(100.).run()
     assert samples()["status"]=="Failed to start"
+    assert samples()["load"]==100 and samples()["bench"]["margin"]<=0
     app.slider[1].set_value(5.).run()
     assert samples()["status"]=="Completed"
     app.slider[1].set_value(35.).run()
@@ -86,6 +90,8 @@ def run():
             next(w for w in app.selectbox if w.label=="Pneumatic model").set_value(model).run()
             assert not app.exception,app.exception
             data=samples()
+            assert data["setpoint"]==app.session_state["bench"]["pressure"]
+            assert data["bench"]["ranges"]["pressure"]==[10,800,5]
             assert data["kind"]==kind and data["supply_visible"]==(model==STORED)
             assert data["standalone"]==(kind=="standalone")
     print("All free exploration applications and both preparation models passed")
