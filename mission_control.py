@@ -1,5 +1,6 @@
 """Mission workstation. All engineering results come from app.simulate."""
 import json
+from uuid import uuid4
 from functools import partial
 
 import numpy as np
@@ -16,6 +17,8 @@ PHASES = ("Briefing", "Design", "Preflight", "Deployment", "Debrief")
 
 def advance(step, operation=0):
     ss = st.session_state
+    if step != ss.phase:
+        ss.flight_view_id = uuid4().hex
     ss.phase, ss.operation = step, operation
     ss.revision += 1
     ss.pop("circuit_selection", None)
@@ -154,7 +157,9 @@ def diagnosis(c, m, r, checks):
     if "Maximum peak velocity" in failed or (
         "Maximum terminal velocity" in failed and r["status"] == "Completed"
     ):
-        tips.append("Add damping or lower the setpoint to reduce the speed listed in the failed velocity rows. Recheck travel and timing after the change.")
+        speed = "arrival" if "Maximum terminal velocity" in failed and r["status"]=="Completed" else "peak"
+        actual, limit = (r["v"][-1], m["speedmax"]) if speed=="arrival" else (r["peak_velocity"], m["peakmax"])
+        tips.append(f"The gas accelerated the load to an excessive {speed} speed ({actual:.3f} m/s vs {limit:g} m/s). Increase damping or reduce the setpoint, then recheck travel and time.")
     if "Maximum deployment time" in failed and r["t"][-1] > m["timemax"]:
         tips.append(f'The run exceeded the {m["timemax"]:g} s deadline. Reduce damping or retain more pressure over the stroke while checking the speed limits.')
     tips.extend(preflight_faults(c, m))
@@ -206,13 +211,14 @@ def console(missions, baseline, gases, simulate, evaluate, plots):
     ss.setdefault("revision",0)
     ss.setdefault("operation",0)
     ss.setdefault("target",next(iter(missions)))
+    ss.setdefault("flight_view_id", uuid4().hex)
     phase,op=ss.phase,ss.operation
     rail=[]
     for i,label in enumerate(PHASES):
         color="#53d8ff" if phase==i else "#5ee8b6" if phase>i else "#94aaca"
         rail.append(f'<div style="flex:1;border-top:2px solid {color};color:{color};padding:8px 0;font:600 clamp(10px,1vw,14px) monospace">0{i+1} / {label.upper()}</div>')
     st.markdown('<div style="display:flex;gap:10px;flex-wrap:wrap">'+"".join(rail)+'</div>',unsafe_allow_html=True)
-    left,right=st.columns([1,4] if phase==3 else [1,3.15],gap="medium")
+    left,right=st.columns([1,4] if phase in (2,3) else [1,3.15],gap="small")
     with left:
         if phase==0:
             ss.target=st.selectbox("Flight assignment",list(missions),index=list(missions).index(ss.target))
@@ -248,13 +254,13 @@ def console(missions, baseline, gases, simulate, evaluate, plots):
             st.slider("Preflight setpoint · kPa absolute", 10, 800, c["pressure"], 5,
                       key=key, on_change=update_setpoint, args=(key,))
         if phase==2:
-            st.caption("CHARGE SEQUENCE   /   "+str(op)+" OF 3")
+            st.caption(f"CHARGE  {op}/3   ·   Supply margin {reserve:+.1f} kPa")
             for fault in faults:
                 st.error(fault)
             if r["initial_margin"]<=0:
                 st.warning("No breakaway thrust. You may run a failed-start trial.")
             if op==0:
-                st.write("Check the supply margin, then open V1 to feed the regulator.")
+                st.write("Select V1 to feed the regulator. Use PR to adjust the setpoint.")
                 command_button("Open isolation valve","isolation",m,not faults)
             elif op==1:
                 st.write("Pulse V2 to charge the latched cylinder. It closes automatically.")
@@ -276,7 +282,7 @@ def console(missions, baseline, gases, simulate, evaluate, plots):
                 st.write("Latch armed. Release to run the isolated expansion.")
                 command_button("Release latch","latch",m,not faults)
             else:
-                st.write("The latch is released. Playback shows the calculated trajectory. Sim shows elapsed physical time.")
+                st.write("Latch released. Jump to peak speed or arrival to inspect the run.")
                 if len(r["t"])==1:
                     st.error("Failed to start · no motion to replay")
                 action("Review debrief →",4,4)
@@ -308,6 +314,7 @@ def console(missions, baseline, gases, simulate, evaluate, plots):
             command_data = dict(
                 commands=list(moves), selected=ss.get("circuit_selection"),
                 regulator=phase == 2 and op < 2, revision=ss.revision, target=ss.target,
+                fault=" ".join(faults), margin=float(reserve), operation=op,
             )
         diagram(c,m,r,label,op in (1,2),op>=2,replay,problem,
                 command_data=command_data, on_command=partial(circuit_event, m),
@@ -315,10 +322,14 @@ def console(missions, baseline, gases, simulate, evaluate, plots):
         if replay and problem:
             failed=[f"{name.replace('Maximum ','').replace('Minimum ','')} {actual} (limit {limit})"
                     for name,ok,actual,limit,_ in checks if not ok and actual!="Unavailable"]
-            st.warning("Qualification failed　·　"+("　/　".join(failed) or r["status"]))
-        if phase in (1,2):
+            st.warning(f'Mechanical travel {r["progress"]:.1f}% · Not qualified · '+(" / ".join(failed) or r["status"]))
+            if phase==3:
+                tips=diagnosis(c,m,r,checks)
+                if tips:
+                    st.caption(tips[0])
+        if phase==1:
             st.write(f'**Breakaway margin {r["initial_margin"]:+.2f} N**　 ·　 Charge {r["gas_mass"]*1e6:.1f} mg　 ·　 Supply margin {reserve:+.1f} kPa')
-            if phase==1 and faults:
+            if faults:
                 st.warning(" ".join(faults))
         if phase==4:
             report(c,m,r,checks,plots)
@@ -335,8 +346,19 @@ def diagram(c, m, r, mode, opened=False, charged=False, replay=False, warning=Fa
     data = station_payload(c, m, r, mode, opened, charged, replay, warning, lab,
                            command_data=command_data, fill_pulse=fill_pulse,
                            latch_visible=latch_visible, preparation=preparation, chart=chart)
+    if not lab:
+        ss = st.session_state
+        data["flight"] = dict(phase=ss.phase, view_id=ss.flight_view_id)
+        if replay and len(r["t"])>1:
+            events = {}
+            peak = int(np.argmax(r["v"]))
+            if r["v"][peak] > 0:
+                events["Peak speed"] = float(r["t"][peak])
+            if r["status"] == "Completed":
+                events["Arrival"] = float(r["t"][-1])
+            data["flight"]["events"] = events
     if command_data is not None:
-        circuit(data=data, key="flight_circuit", height=460, on_command_change=on_command)
+        circuit(data=data, key="flight_circuit", height=448, on_command_change=on_command)
     else:
         st.iframe(TEMPLATE.replace("__DATA__", json.dumps(data,allow_nan=False)),
                   height=555 if replay and data["standalone"] else 540 if replay else 440,

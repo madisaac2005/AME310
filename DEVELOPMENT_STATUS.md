@@ -88,3 +88,11 @@ Follow-up fixes keep solar-cell and metal textures inside the spacecraft SVG, us
 ### Integration verification
 
 Python compilation, all seven physics tests, the mission and workstation AppTest suites, and JavaScript syntax checks for both player and component passed. Fixed candidate selection after explicit import so applying the revised design uses the imported A settings. The optional Chromium test requires Playwright, unavailable locally. Live interface testing is pending.
+
+## December 18 — Mission Control final pass
+
+- Default to Circuit at preflight and Spacecraft at deployment. Keep manual selections for the active phase. Use the existing interlocks for both panel and schematic commands.
+- Highlight the next operation and report blocked actions and supply margin. Link playback to peak velocity and completed arrival samples. Report travel independently of qualification and explain failed speed checks.
+- Physics (7 tests), mission and workstation regressions passed. Verified local Streamlit health. The Python browser suite needs Playwright, unavailable in the local environment.
+- Solver, mission thresholds and Laboratory applications unchanged. The V2 pulse illustrates transfer only. Fill duration is not simulated.
+

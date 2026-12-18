@@ -68,6 +68,30 @@ section{padding:10px 6px}section div{font-size:13px}b{font-size:clamp(14px,1.6vw
  .station:has(main.space) footer{grid-column:1/-1}
  .station:has(main.space) .vehicle{border:none}
 }
+
+/* Only the live flight component needs a definite size inside its shadow host. */
+.station-shell:has(.flight.live){height:448px}
+.flight.live footer,.flight .events{font-size:14px;color:#d7edff;background:#122b45}
+.flight.live footer{min-height:44px;padding:7px 12px}
+.flight.live g[data-part]>.hotspot{stroke:#638db4;stroke-dasharray:4 3}
+.flight.live g[data-command]>.hotspot{fill:#1483ca22;stroke:#67d4ff}
+.flight.live g[data-next]>.hotspot{fill:#24eaba28;stroke:#63fbd0;stroke-width:3;stroke-dasharray:none}
+.flight.live g[data-part]:is(:focus,:hover)>.hotspot{stroke:#b8f4ff;stroke-width:3;stroke-dasharray:none}
+.flight.live g[data-part]:focus text{fill:white;text-decoration:underline}
+.flight .events{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px;padding:4px 8px}
+.flight .events button{padding:4px 10px;font:600 13px monospace}
+.flight .events button[aria-pressed=true]{color:#071923;background:#69deff}
+.flight #clock{font-variant-numeric:tabular-nums}
+.flight #pv svg{height:80px}
+.flight #pv text{font-size:15px}
+.flight.playing footer{display:none}
+.flight.playing:has(main.space){grid-template-rows:auto 1fr auto auto auto}
+.flight .events{grid-column:1/-1}
+.flight.playing:has(main.space) #meters{grid-column:2;grid-row:2}
+@container(max-width:779px){
+ .flight .events{font-size:12px}
+ .flight .events button{font-size:12px}
+}
 </style>
 <div class="station-shell"><div class="station">
 <header><span>GAS SYSTEM &nbsp; / &nbsp; <span id="gas"></span></span><div><button data-view="" aria-pressed="true">Split</button><button data-view="system">Circuit</button><button data-view="space">Spacecraft</button></div><span id="mode"></span></header>
@@ -195,6 +219,10 @@ function trajectorySample(frames, time) {
 function renderStation(station, d, sendCommand) {
 const initialHTML = station.dataset.initialHtml ||= station.innerHTML;
 const previousView = station.querySelector('main')?.className;
+const flight=d.flight;
+station.classList.toggle('flight',Boolean(flight));
+station.classList.toggle('live',Boolean(flight && d.live));
+station.classList.toggle('playing',Boolean(flight && d.replay && d.frames.length>1));
 station.innerHTML = initialHTML;
 const el = id => station.querySelector('#'+id);
 const put = (id, value) => { el(id).textContent = value; };
@@ -217,6 +245,18 @@ if(d.standalone){
  selector.hidden = true;
  selector.style.display = 'none';
  main.className = 'system';
+}else if(flight){
+ const viewKey='ame310-flight-view';
+ let saved=station.dataset.phaseId===flight.view_id ? previousView : undefined;
+ try{
+   const pref=JSON.parse(sessionStorage.getItem(viewKey));
+   if(pref?.id===flight.view_id)saved=pref.view;
+ }catch{} // Storage can be unavailable in embedded browsers.
+ station.dataset.phaseId=flight.view_id;
+ const preferred=flight.phase===2?'system':flight.phase===3?'space':'';
+ main.className=['system','space',''].includes(saved)?saved:preferred;
+ diagram.setAttribute('viewBox',d.charged?'8 26 892 330':'8 25 810 251');
+
 }else if(previousView){
  main.className = previousView;
 }else if(d.live && station.clientWidth <= 650){
@@ -259,9 +299,29 @@ put('minY',displayValue(minY));put('maxY',minY===maxY?'':displayValue(maxY));
 el('curve').setAttribute('d',graph.x.map((x,j)=>(j?'L':'M')+graphX(x)+' '+graphY(graph.y[j])).join(' '));
 if(!d.replay)el('pv').style.display='none';
 
+const nextPart = d.live && flight ? (d.live.fault ? (d.live.regulator?'regulator':null)
+ : ['isolation','fill','isolation','latch'][d.live.operation]) : null;
+function flightNote(id) {
+ const {operation:op,commands,fault,margin}=d.live;
+ const blocked=fault||'Clear the preflight checks first.';
+ const next=op===0?'Open V1 to supply the regulator.':op===1?'Pulse V2 to charge the chamber.':
+   op===2?'Close V1 to isolate the reservoir.':commands.includes('latch')?'Release the latch.':'Select a work prediction in the panel.';
+ if(id==='pressure'||id==='temperature')return '';
+ if(id==='regulator')return d.live.regulator?'PR · '+d.setpoint+' kPa absolute. Edit the setpoint in the panel.':'PR locked after charging. Return to design to change the charge.';
+ if(id==='latch'&&!commands.includes('latch')){
+   return 'Latch secured. '+(fault|| (op===3?'First submit your prediction.':next));
+ }
+ if(id==='fill'&&!commands.includes('fill')){
+   if(d.charged)return 'V2 shut · Charge trapped. '+next;
+   return 'V2 blocked · '+(fault||'Open V1 before charging.');
+ }
+ if(id==='isolation'&&!commands.includes('isolation')&&!d.charged)return 'V1 blocked · '+blocked;
+ return (id==='isolation'?'V1 is '+(d.open?'open. ':'shut. '):'')+(fault||next)+'  ·  Supply margin '+(margin>=0?'+':'')+margin.toFixed(1)+' kPa';
+}
 function describe(part) {
  const id = part.dataset.part;
  const info = part.getAttribute('data');
+ if(flight && d.live && ['isolation','fill','regulator','latch'].includes(id))return flightNote(id);
  if(id === 'pressure')return info+(d.charged ? ' '+reading.p.toFixed(1)+' kPa absolute.' : ' No charged chamber reading.');
  if(id === 'temperature')return info+(d.charged ? ' '+reading.T.toFixed(1)+' K.' : ' No charged chamber reading.');
  if(id === 'isolation')return info+' V1 is '+(d.open?'open.':'shut.');
@@ -274,7 +334,7 @@ function describe(part) {
 }
 function inspect(){
  for(const part of parts)part.setAttribute('aria-pressed', String(part === selected));
- put('note', selected ? describe(selected) : modelNote);
+ put('note', selected ? describe(selected) : flight && d.live ? flightNote(null) : modelNote);
 }
 function wireParts(){
  for(const part of parts) {
@@ -290,6 +350,11 @@ function wireParts(){
    part.setAttribute('role','button');
    part.setAttribute('aria-label',name);
    part.toggleAttribute('data-command',Boolean(actionable));
+   part.toggleAttribute('data-next',Boolean(actionable && id===nextPart));
+   if(flight && d.live && id){
+     part.setAttribute('aria-describedby','note');
+     if(id===nextPart && actionable)part.setAttribute('aria-description','Next operation');
+   }
    const activate = () => {
      selected = part;
      inspect();
@@ -362,6 +427,9 @@ const resizeObserver = new ResizeObserver(fitViews);
 resizeObserver.observe(station);
 for(const button of viewButtons)button.onclick=()=>{
  main.className=button.dataset.view;
+ if(flight){
+   try{sessionStorage.setItem('ame310-flight-view', JSON.stringify({id:flight.view_id,view:main.className}))}catch{}
+ }
  fitViews();
 };
 
@@ -405,7 +473,12 @@ function draw(time){
  const gy = graph.y[index]+(graph.y[next]-graph.y[index])*mix;
  el('pt').setAttribute('cx',graphX(gx));el('pt').setAttribute('cy',graphY(gy));
  put('pvVal',displayValue(gy));
- put('clock','Sim '+t.toFixed(4)+' s');el('seek').value=cursor;
+ put('clock',(flight?'Sim time ':'Sim ')+t.toFixed(4)+' s');el('seek').value=cursor;
+ if(flight){
+   for(const marker of station.querySelectorAll('.events button')){
+     marker.setAttribute('aria-pressed',String(Math.abs(cursor-Number(marker.dataset.time))<1e-10));
+   }
+ }
  el('seek').setAttribute('aria-valuetext',t.toFixed(4)+' seconds, '+x.toFixed(1)+' millimeters');
  if(selected && ['pressure','temperature'].includes(selected.dataset.part)){
    const detail=describe(selected);
@@ -435,13 +508,34 @@ function start(){
 }
 el('speed').options[0].textContent='Auto · '+Math.min(1,end/5).toPrecision(2)+'×';
 el('play').onclick=()=>ticket?pause():start();
+if(flight && last && flight.events){
+ const bar=document.createElement('div');
+ bar.className='events';
+ bar.setAttribute('role','group');
+ bar.setAttribute('aria-label','Calculated events');
+ bar.append('Jump to');
+ for(const [label,time] of Object.entries(flight.events)){
+   const button=document.createElement('button');
+   button.type='button';
+   button.textContent=label+' · '+time.toFixed(4)+' s';
+   button.dataset.time=time;
+   button.onclick=()=>{draw(time);pause()};
+   bar.append(button);
+ }
+ if(bar.children.length)el('controls').after(bar);
+}
+if(flight && d.live && !reduce && d.live.selected==='isolation'){
+ el('iso').animate([{opacity:.25},{opacity:1}],{duration:430});
+}
+
 if(d.fill_pulse&&!reduce){
+
  put('v2state','Pulse');
  el('fillValve').setAttribute('fill','#55f1d2');
  el('pulse').style.display='block';
  el('charge').animate([{opacity:0},{opacity:1}],{duration:1100});
  pulseTimer = setTimeout(()=>{
-   el('pulse').style.display='none';put('v2state','Shut');el('fillValve').setAttribute('fill','#334962');
+   el('pulse').style.display='none';put('v2state','Shut');el('fillValve').setAttribute('fill','#334962');if(flight)inspect();
  },1150);
 }
 if(!d.charged)el('forces').style.display='none';
@@ -450,7 +544,8 @@ draw(0);
 wireParts();
 if(d.standalone)addHotspots();else fitViews();
 inspect();
-if(last&&d.auto&&!reduce)start();
+if(flight && d.fill_pulse && !reduce)put('note','V2 pulse · Illustrative transfer. Fill time is not modeled. Close V1 next.');
+if(last&&d.auto&&(!reduce||flight?.phase===3))start();
 return () => {
  pause();
  clearTimeout(pulseTimer);
