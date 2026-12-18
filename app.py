@@ -255,7 +255,11 @@ if st.session_state.setdefault("station","Home")=="Home":
 from importlib import reload
 import mission_control
 
-if not hasattr(mission_control, "circuit_event"):
+if "regForm" not in getattr(mission_control, "TEMPLATE", ""):
+    # A warm worker can retain the previous interlock signature and SVG adapter.
+    import physics, station_view
+    reload(physics)
+    reload(station_view)
     reload(mission_control)
 from mission_control import console
 
