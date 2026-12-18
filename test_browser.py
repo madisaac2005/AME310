@@ -49,8 +49,8 @@ def inspect_preflight(page):
     cfg = mission_design(BASELINE, mission)
     run = simulate(cfg)
 
-    def mount(op, prediction=False, selected=None, hold=False):
-        live = dict(commands=list(flight_commands(2,op,hold,prediction)), regulator=op<2,
+    def mount(op, selected=None, hold=False):
+        live = dict(commands=list(flight_commands(2,op,hold)), regulator=op<2,
                     selected=selected, revision=op+10, target=target)
         payload = station_payload(cfg,mission,run,"PREFLIGHT", opened=op in (1,2),
                                   charged=op>=2, command_data=live, fill_pulse=op==2,
@@ -91,10 +91,6 @@ def inspect_preflight(page):
     page.get_by_role("button", name="Close isolation valve", exact=True).click()
     latest("isolation",12)
     mount(3)
-    page.get_by_role("button", name="Latch — inspect", exact=True).click()
-    expect(page.locator("#note")).to_contain_text("submit your prediction")
-    latest("isolation",12)
-    mount(3, prediction=True)
     page.get_by_role("button", name="Release deployment latch", exact=True).press("Space")
     latest("latch",13)
 

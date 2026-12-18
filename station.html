@@ -114,6 +114,19 @@ section{padding:10px 6px}section div{font-size:13px}b{font-size:clamp(14px,1.6vw
  .bench #play,.bench #reset{min-width:60px}
  .bench header{flex-wrap:wrap}
 }
+.flight #regForm{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.flight #regForm input{background:#09152a;color:white;border:1px solid #69deff;width:78px;padding:6px;font:16px monospace}
+.flight #regForm button[type=submit]{background:#69deff;color:#06162a}
+.flight #regForm output{color:#a4deff}
+.flight.live #pipe{transition:stroke .25s}
+.flight[data-result] .vehicle{box-shadow:inset 0 0 0 3px var(--cue)}
+.flight[data-result] #output,.flight[data-result] #travel{fill:var(--cue)}
+.flight[data-result] #mode{color:var(--cue)!important}
+.flight[data-result="speed"] .events .exceeded{background:#783721;color:white;border:2px solid #ffb66b}
+.flight[data-result="blocked"] #thrust,.flight[data-result="blocked"] #resist{font-size:19px!important}
+@media(prefers-reduced-motion:no-preference){
+ .flight[data-result] #mode,.flight[data-result="speed"] .exceeded{animation:confirm .65s ease-out}
+}
 </style>
 <div class="station-shell"><div class="station">
 <header><span>GAS SYSTEM &nbsp; / &nbsp; <span id="gas"></span></span><div><button data-view="" aria-pressed="true">Split</button><button data-view="system">Circuit</button><button data-view="space">Spacecraft</button></div><span id="mode"></span></header>
@@ -351,6 +364,19 @@ if(flight && d.live){
  el('v1').style.fill=d.open?'#62f7c7':'#c7daed';
  el('v1').style.fontWeight='bold';
 }
+if(flight){
+ el('pipe').setAttribute('stroke',d.open?'#51d8ff':'#445a77');
+ if(d.live && d.charged){
+   for(const [id,x,value] of [['pressure',454,d.frames[0][2].toFixed(1)+' kPa'],['temperature',525,d.frames[0][3].toFixed(1)+' K']]){
+     const label=document.createElementNS('http://www.w3.org/2000/svg','text');
+     label.setAttribute('x',id==='pressure'?x-10:x+12);
+     label.setAttribute('y',42);
+     label.style.cssText='font:bold 14px monospace;fill:#79e7ff';
+     label.textContent=value;
+     station.querySelector('[data-part="'+id+'"]').append(label);
+   }
+ }
+}
 if(d.open)el('pipe').setAttribute('d','M129 145H349');
 put('boreLabel','Ø '+d.diameter+' mm  ·  '+d.load+' N load');
 if(bench)put('boreLabel','Ø '+d.diameter+' mm   ·   Damping '+d.damping+' N·s/m');
@@ -380,11 +406,11 @@ function flightNote(id) {
  const {operation:op,commands,fault,margin}=d.live;
  const blocked=fault||'Clear the preflight checks first.';
  const next=op===0?'Open V1 to supply the regulator.':op===1?'Pulse V2 to charge the chamber.':
-   op===2?'Close V1 to isolate the reservoir.':commands.includes('latch')?'Release the latch.':'Select a work prediction in the panel.';
+   op===2?'Close V1 to isolate the reservoir.':commands.includes('latch')?'Release the latch.':'Clear the reported hold before release.';
  if(id==='isolation' && op===3)return 'V1 locked shut. Charge isolated. '+next;
- if(id==='regulator')return d.live.regulator?'PR · '+d.setpoint+' kPa absolute. Edit the setpoint in the panel.':'PR locked after charging. Return to design to change the charge.';
+ if(id==='regulator')return d.live.regulator?'PR · '+d.setpoint+' kPa absolute. Select PR to edit.':'PR locked after charging. Return to design to change the charge.';
  if(id==='latch'&&!commands.includes('latch')){
-   return 'Latch secured. '+(fault|| (op===3?'First submit your prediction.':next));
+   return 'Latch secured. '+(fault|| next);
  }
  if(id==='fill'&&!commands.includes('fill')){
    if(d.charged)return 'V2 shut · Charge trapped. '+next;
@@ -404,12 +430,38 @@ function describe(part) {
  if(id === 'regulator')return info+' Setpoint '+d.setpoint+' kPa absolute.';
  if(id === 'latch')return d.replay ? 'Latch released. Playback follows the calculated trajectory.'
      : d.live?.commands.includes('latch') ? 'Latch ready. Activate to start deployment.'
-     : 'Latch secured. Charge and isolate the chamber, then submit your prediction.';
+     : 'Latch secured. Charge the chamber and close V1.';
  return info;
 }
 function inspect(){
  for(const part of parts)part.setAttribute('aria-pressed', String(part === selected));
  put('note', selected ? describe(selected) : flight && d.live ? flightNote(null) : modelNote);
+}
+function editRegulator(){
+ const form=document.createElement('form');
+ form.id='regForm';
+ form.innerHTML='<label>Setpoint <input type="number" min="10" max="800" step="1" required> kPa abs</label><button type="submit">Apply</button><button type="button">Close</button><output></output>';
+ const input=form.querySelector('input');
+ input.value=d.setpoint;
+ const close=()=>{inspect();selected.focus()};
+ form.querySelector('[type=button]').onclick=close;
+ form.onkeydown=e=>{if(e.key==='Escape')close()};
+ form.onsubmit=e=>{
+   e.preventDefault();
+   if(input.valueAsNumber===d.setpoint)close();
+   else sendCommand({setpoint:input.valueAsNumber});
+ };
+ const margin=form.querySelector('output');
+ input.oninput=()=>{
+   if(!input.validity.valid){margin.textContent='Enter 10–800 kPa';return}
+   // Same finite tank balance as charge_plan. The server checks every operation.
+   const headroom=d.supply-input.valueAsNumber*(1+d.volume/d.tank_volume);
+   margin.textContent='Supply margin '+(headroom>=0?'+':'')+headroom.toFixed(1)+' kPa';
+   margin.style.color=headroom<0?'#ffb66b':'#75f5d7';
+ };
+ el('note').replaceChildren(form);
+ input.oninput();
+ input.focus();input.select();
 }
 function wireParts(){
  for(const part of parts) {
@@ -433,7 +485,8 @@ function wireParts(){
    const activate = () => {
      selected = part;
      inspect();
-     if(actionable)sendCommand(id);
+     if(actionable && flight && id==='regulator')editRegulator();
+     else if(actionable)sendCommand(id);
    };
    part.onclick = activate;
    part.onkeydown = e => {
@@ -469,6 +522,8 @@ function cylinder(x,y,X,Y,barrel){
  return '<g transform="translate('+x+' '+y+') rotate('+angle+')"><rect y="-4" height="8" width="'+len+'" fill="#87eddc" stroke="#132643"/><rect y="-9" width="'+barrel+'" height="18" rx="4" fill="url(#vehicleMetal)" stroke="#1d3a50" stroke-width="2"/><rect x="'+(barrel-7)+'" y="-10" width="6" height="20" fill="#469ed4"/><use href="#hub"/><use href="#hub" x="'+len+'"/></g>';
 }
 function mechanism(a,x){
+ if(flight && d.replay && station.hasAttribute('data-result') && cursor<end)
+   put('mechanism',solar?'Twin hinges  /  mirrored panel drives':boom?'Guided carriage  /  nested boom stages':'Pinned actuator  /  antenna elevation');
  let art='';
  if(solar){
   const angle=90*(a-1),rad=angle*Math.PI/180;
@@ -564,6 +619,36 @@ function draw(time){
  el('pt').setAttribute('cx',graphX(gx));el('pt').setAttribute('cy',graphY(gy));
  put('pvVal',displayValue(gy));
  put('clock',(flight?'Sim time ':'Sim ')+t.toFixed(4)+' s');el('seek').value=cursor;
+ if(flight && d.replay){
+   if(!complete)station.removeAttribute('data-result');
+   else{
+     const result=!last?'blocked':d.status!=='Completed'?'short':flight.speed_fail?'speed':d.warning?'hold':'pass';
+     station.dataset.result=result;
+     station.style.setProperty('--cue',result==='pass'?'#64f5c1':'#ffb66b');
+     if(result==='blocked'){
+       if(!el('blockedBars')){
+         const bars=document.createElementNS('http://www.w3.org/2000/svg','path');
+         bars.id='blockedBars';
+         bars.setAttribute('d','M65 281h'+170*f/forceScale);
+         bars.setAttribute('stroke','#54e2ff');
+         bars.setAttribute('stroke-width','7');
+         const loadBar=bars.cloneNode();
+         loadBar.id='blockedLoad';
+         loadBar.setAttribute('d','M455 281h-'+170*resistance/forceScale);
+         loadBar.setAttribute('stroke','#ffb65e');
+         el('mechanism').before(bars,loadBar);
+       }
+       put('mode','NO START · '+f.toFixed(2)+' N vs '+resistance.toFixed(2)+' N');
+       put('mechanism','Thrust '+f.toFixed(2)+' N · Resistance '+resistance.toFixed(2)+' N');
+     }else if(result==='short'){
+       put('mode',(d.status==='Stalled'?'STALL':'TIME LIMIT')+' · '+(d.stroke-x).toFixed(2)+' mm SHORT');
+       put('mechanism',x.toFixed(2)+' / '+d.stroke+' mm · Travel incomplete');
+     }else{
+       put('mode',result==='speed'?'FULL TRAVEL · OVERSPEED':result==='pass'?'TARGET REACHED · QUALIFIED':'FULL TRAVEL · NOT QUALIFIED');
+       put('mechanism',result==='pass'?'✓ Target confirmed · All limits met':result==='speed'?'Target reached · Speed limit exceeded':'Target reached · Check failed limits');
+     }
+   }
+ }
  if(flight){
    for(const marker of station.querySelectorAll('.events button')){
      marker.setAttribute('aria-pressed',String(Math.abs(cursor-Number(marker.dataset.time))<1e-10));
@@ -699,7 +784,8 @@ if(flight && last && flight.events){
    button.textContent=label+' · '+time.toFixed(4)+' s';
    const limit=label==='Arrival'?d.arrival:d.peak;
    const velocity=trajectorySample(d.frames,time).values[4];
-   if(limit!=null && velocity>limit){
+   if(limit!=null && velocity>limit+1e-9){
+     button.className='exceeded';
      button.textContent+=' · '+velocity.toFixed(3)+' > '+limit+' m/s';
      button.style.borderColor='#ffae61';
    }
@@ -722,17 +808,20 @@ function labelNext(){
  }
 }
 if(flight && d.live && !reduce && d.live.selected==='isolation'){
+ el('iso').animate([{transform:'scaleY(.25)'},{transform:'scaleY(1)'}],{duration:340});
+ el('iso').style.transformOrigin='181px 145px';
  el('iso').animate([{opacity:.25},{opacity:1}],{duration:430});
 }
 
-if(d.fill_pulse&&!reduce){
+if(d.fill_pulse&&!reduce && (!flight || station.dataset.pulse!==String(d.live.revision))){
+ if(flight)station.dataset.pulse=String(d.live.revision);
 
  put('v2state','Pulse');
  el('fillValve').setAttribute('fill','#55f1d2');
  el('pulse').style.display='block';
  el('charge').animate([{opacity:0},{opacity:1}],{duration:1100});
  pulseTimer = setTimeout(()=>{
-   el('pulse').style.display='none';put('v2state','Shut');el('fillValve').setAttribute('fill','#334962');if(flight)inspect();
+   el('pulse').style.display='none';put('v2state','Shut');el('fillValve').setAttribute('fill','#334962');if(flight && selected?.dataset.part==='fill')inspect();
  },1150);
 }
 if(!d.charged)el('forces').style.display='none';
@@ -750,9 +839,11 @@ if(bench){
 draw(0);
 wireParts();
 if(flight && d.live)labelNext();
+
 if(d.standalone)addHotspots();else fitViews();
 inspect();
-if(flight && d.fill_pulse && !reduce)put('note','V2 pulse · Illustrative transfer. Fill time is not modeled. Close V1 next.');
+if(flight && selected?.dataset.part==='regulator')put('note','PR set to '+d.setpoint+' kPa abs · '+flightNote(null));
+if(flight && pulseTimer)put('note','V2 pulse · Illustrative transfer to '+d.frames[0][2].toFixed(1)+' kPa. V2 reseats automatically. Close V1 next.');
 if(last&&d.auto&&(!reduce||flight?.phase===3))start();
 return () => {
  pause();

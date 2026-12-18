@@ -18,8 +18,7 @@ def run():
     def launch():
         for label in ("Review preflight →","Open isolation valve","Charge chamber","Isolate reservoir"):
             press(label)
-        assert app.button[0].disabled
-        app.radio[0].set_value("Isothermal").run()
+        assert not app.radio and not app.button[0].disabled
         press("Arm deployment")
         assert app.session_state["operation"] == 3
         press("Release latch")

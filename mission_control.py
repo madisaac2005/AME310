@@ -17,19 +17,21 @@ PHASES = ("Briefing", "Design", "Preflight", "Deployment", "Debrief")
 
 def advance(step, operation=0):
     ss = st.session_state
+    if step == 1 and ss.phase in (3,4):
+        ss.prior_run = ss.get("last_run")
     if step != ss.phase:
         ss.flight_view_id = uuid4().hex
     ss.phase, ss.operation = step, operation
     ss.revision += 1
     ss.pop("circuit_selection", None)
-    if step <= 1 or (step == 2 and operation < 3):
-        ss.pop("prediction", None)
 
 
 def begin():
     ss = st.session_state
     ss.design = ss.initial.copy()
     ss.history = []
+    ss.pop("last_run", None)
+    ss.pop("prior_run", None)
     advance(1)
 
 
@@ -47,7 +49,7 @@ def controls(c, gases):
     def adjust(label, field, low, high, step=1):
         c[field] = st.slider(label,low,high,c[field],step,key=prefix+field)
 
-    adjust("Regulator · kPa absolute", "pressure", 10, 800, 5)
+    adjust("Regulator · kPa absolute", "pressure", 10, 800, 1)
     adjust("Bore · mm", "diameter", 8, 50)
     adjust("Initial chamber · cm³", "volume", 5, 160, 5)
     adjust("Damping · N·s/m", "damping", 0., 200., 5.)
@@ -100,11 +102,18 @@ def operate(component, mission, revision, target):
     ss = st.session_state
     if ss.station != "Mission Control" or revision != ss.revision or target != ss.target:
         return
+    if isinstance(component, dict):
+        value = component.get("setpoint")
+        if ss.phase == 2 and ss.operation < 2 and type(value) is int and 10 <= value <= 800:
+            ss.design["pressure"] = value
+            ss.revision += 1
+            ss.circuit_selection = "regulator"
+        return
     if component == "regulator" and ss.phase == 2 and ss.operation < 2:
         ss.circuit_selection = component
         return
     faults = preflight_faults(ss.design, mission)
-    moves = flight_commands(ss.phase, ss.operation, bool(faults), ss.get("prediction"))
+    moves = flight_commands(ss.phase, ss.operation, bool(faults))
     if component in moves:
         advance(*moves[component])
         ss.circuit_selection = component
@@ -126,7 +135,7 @@ def circuit_event(mission):
     ss = st.session_state
     result = ss.get("flight_circuit")
     event = getattr(result, "command", None)
-    if isinstance(event, dict) and isinstance(event.get("component"), str):
+    if isinstance(event, dict) and isinstance(event.get("component"), (str, dict)):
         operate(event["component"], mission, event.get("revision"), event.get("target"))
 
 
@@ -196,7 +205,7 @@ def report(c,m,r,checks,plots):
     st.caption(f'P {c["pressure"]} → {r["P"][-1]/1000:.1f} kPa  ·  T {c["temperature"]} → {r["T"][-1]:.1f} K  ·  Final gas thrust {r["Fgas"][-1]:.2f} N against {r["Fres"][-1]:.2f} N resistance.')
     if r["x"][-1]>0:
         iso=r["P"][0]*r["V"][0]*np.log(r["V"][-1]/r["V"][0])
-        st.info(f'Your prediction was {ss.get("prediction", "Not recorded")}. At the same starting state and achieved volume, isothermal expansion gives the most work ({iso:.3f} J). Heat entering the gas maintains temperature and pressure stays higher than on a cooling path. A polytrope with n = 1 ties it.')
+        st.info(f'At the same starting state and achieved volume, isothermal expansion gives the most work ({iso:.3f} J). Heat entering the gas maintains temperature and pressure stays higher than on a cooling path. A polytrope with n = 1 ties it.')
     else:
         st.info("No motion means no boundary work. Over a nonzero expansion, isothermal gas retains more pressure at the same volume than isentropic gas.")
     with st.expander("Pressure–volume path and telemetry"):
@@ -219,7 +228,7 @@ def console(missions, baseline, gases, simulate, evaluate, plots):
         rail.append(f'<div style="flex:1;border-top:2px solid {color};color:{color};padding:8px 0;font:600 clamp(10px,1vw,14px) monospace">0{i+1} / {label.upper()}</div>')
     st.markdown('<div style="display:flex;gap:10px;flex-wrap:wrap">'+"".join(rail)+'</div>',unsafe_allow_html=True)
     left,right=st.columns([1,4] if phase in (2,3) else [1,3.15],gap="small")
-    with left:
+    with (left.expander("Panel controls", expanded=False) if phase==2 else left):
         if phase==0:
             ss.target=st.selectbox("Flight assignment",list(missions),index=list(missions).index(ss.target))
         else:
@@ -248,10 +257,10 @@ def console(missions, baseline, gases, simulate, evaluate, plots):
         checks=evaluate(c,r,m)
         reserve = charge_plan(c)["headroom"]
         faults = preflight_faults(c, m)
-        if phase == 2 and op < 2 and ss.get("circuit_selection") == "regulator":
+        if phase == 2 and op < 2:
             st.markdown("**Pressure regulator**")
             key = f"preflight_p_{ss.revision}"
-            st.slider("Preflight setpoint · kPa absolute", 10, 800, c["pressure"], 5,
+            st.slider("Preflight setpoint · kPa absolute", 10, 800, c["pressure"], 1,
                       key=key, on_change=update_setpoint, args=(key,))
         if phase==2:
             st.caption(f"CHARGE  {op}/3   ·   Supply margin {reserve:+.1f} kPa")
@@ -271,12 +280,8 @@ def console(missions, baseline, gases, simulate, evaluate, plots):
                 command_button("Isolate reservoir","isolation",m,True)
             else:
                 st.success("Charge trapped · both valves closed")
-                prediction=st.radio("Which path gives more work for the same initial state and larger final volume?",["Isothermal","Isentropic"],index=None,key=f"prediction_{ss.revision}")
-                if prediction:
-                    ss.prediction=prediction
-                if prediction and not faults:
-                    st.caption("Release from the schematic latch or arm here first.")
-                action("Arm deployment",3,3,prediction is None or bool(faults))
+                st.caption("Release on the circuit or arm here first.")
+                action("Arm deployment",3,3,bool(faults))
         if phase==3:
             if op==3:
                 st.write("Latch armed. Release to run the isolated expansion.")
@@ -310,7 +315,7 @@ def console(missions, baseline, gases, simulate, evaluate, plots):
         interactive = phase == 2 or (phase == 3 and op == 3)
         command_data = None
         if interactive:
-            moves = flight_commands(phase, op, bool(faults), ss.get("prediction"))
+            moves = flight_commands(phase, op, bool(faults))
             command_data = dict(
                 commands=list(moves), selected=ss.get("circuit_selection"),
                 regulator=phase == 2 and op < 2, revision=ss.revision, target=ss.target,
@@ -319,6 +324,17 @@ def console(missions, baseline, gases, simulate, evaluate, plots):
         diagram(c,m,r,label,op in (1,2),op>=2,replay,problem,
                 command_data=command_data, on_command=partial(circuit_event, m),
                 fill_pulse=phase==2 and op==2, latch_visible=phase in (2,3))
+        if replay:
+            current = (f'{1000*r["x"][-1]:.2f} mm',
+                       f'{r["v"][-1]:.3f} m/s' if r["status"]=="Completed" else "No arrival",
+                       f'{r["t"][-1]:.4f} s' if r["status"]=="Completed" else "No arrival")
+            ss.last_run = (ss.target, current)
+            previous = ss.get("prior_run")
+            if phase==3 and previous and previous[0]==ss.target:
+                limits = (f'≥ {m["stroke"]} mm', f'≤ {m["speedmax"]} m/s', f'≤ {m["timemax"]} s')
+                st.caption("Previous → Current / Limit")
+                for col, name, old, new, limit in zip(st.columns(3), ("Travel","Arrival speed","Time"), previous[1], current, limits):
+                    col.markdown(f"**{name}** · {old} → **{new}** / {limit}")
         if replay and problem:
             failed=[f"{name.replace('Maximum ','').replace('Minimum ','')} {actual} (limit {limit})"
                     for name,ok,actual,limit,_ in checks if not ok and actual!="Unavailable"]
@@ -349,6 +365,9 @@ def diagram(c, m, r, mode, opened=False, charged=False, replay=False, warning=Fa
     if not lab:
         ss = st.session_state
         data["flight"] = dict(phase=ss.phase, view_id=ss.flight_view_id)
+        if replay:
+            data["flight"]["speed_fail"] = r["status"]=="Completed" and bool(
+                r["peak_velocity"] > m["peakmax"]+1e-9 or r["v"][-1] > m["speedmax"]+1e-9)
         if replay and len(r["t"])>1:
             events = {}
             peak = int(np.argmax(r["v"]))

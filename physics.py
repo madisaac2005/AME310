@@ -470,7 +470,7 @@ def preflight_faults(cfg, mission):
     return faults
 
 
-def flight_commands(phase, operation, has_faults, prediction):
+def flight_commands(phase, operation, has_faults):
     """Legal schematic transitions for the current phase and charge state."""
     if phase == 2:
         if operation == 0 and not has_faults:
@@ -482,7 +482,7 @@ def flight_commands(phase, operation, has_faults, prediction):
             return commands
         if operation == 2:
             return {"isolation": (2, 3)}
-        if operation == 3 and prediction and not has_faults:
+        if operation == 3 and not has_faults:
             return {"latch": (3, 4)}
     if phase == 3 and operation == 3 and not has_faults:
         return {"latch": (3, 4)}
